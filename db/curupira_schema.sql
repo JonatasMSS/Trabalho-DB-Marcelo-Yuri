@@ -94,7 +94,15 @@ CREATE TABLE reserva (
     atualizado_em       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     
     CONSTRAINT ck_reserva_periodo_valido 
-        CHECK (NOT isempty(periodo) AND lower(periodo) < upper(periodo)),
+    CHECK (
+        NOT isempty(periodo)
+        AND NOT lower_inf(periodo)
+        AND NOT upper_inf(periodo)
+        AND lower_inc(periodo)
+        AND NOT upper_inc(periodo)
+        AND lower(periodo) < upper(periodo)
+    ),
+
         
     CONSTRAINT ck_reserva_participantes 
         CHECK (qtd_participantes > 0),
