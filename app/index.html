@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Curupira Reservas — Interface Mínima</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --ok-bg: #064e3b;
+      --ok-border: #10b981;
+      --err-bg: #450a0a;
+      --err-border: #ef4444;
+      --warn-bg: #451a03;
+      --warn-border: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      border-bottom: 1px solid var(--panel-border);
+      padding: 1.25rem 1.5rem;
+      background: #0b1220;
+    }
+
+    .header-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+
+    .subtitle {
+      margin: 0.2rem 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+    }
+
+    main {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 1.5rem;
+    }
+
+    .feedback {
+      display: none;
+      margin-bottom: 1.25rem;
+      padding: 0.9rem 1rem;
+      border-radius: 0.5rem;
+      border: 1px solid transparent;
+      white-space: pre-wrap;
+      font-size: 0.92rem;
+    }
+
+    .feedback.ok {
+      display: block;
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+    }
+
+    .feedback.err {
+      display: block;
+      background: var(--err-bg);
+      border-color: var(--err-border);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 0.65rem;
+      padding: 1.15rem;
+    }
+
+    .card h2 {
+      margin: 0 0 0.25rem;
+      font-size: 1.05rem;
+    }
+
+    .card .desc {
+      margin: 0 0 1rem;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.75rem;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    input, select, button {
+      font: inherit;
+    }
+
+    input, select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 0.4rem;
+      padding: 0.48rem 0.6rem;
+      font-size: 0.9rem;
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .actions {
+      margin-top: 0.9rem;
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 0.4rem;
+      padding: 0.5rem 0.9rem;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+
+    button:hover {
+      background: var(--accent-hover);
+    }
+
+    button.danger {
+      background: #dc2626;
+      color: #fff;
+      padding: 0.3rem 0.6rem;
+      font-size: 0.8rem;
+    }
+
+    button.danger:hover {
+      background: #b91c1c;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.75rem;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.55rem 0.6rem;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .empty {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 0.75rem;
+    }
+
+    .kpi {
+      margin-top: 0.75rem;
+      padding: 0.85rem;
+      border-radius: 0.45rem;
+      background: #0f172a;
+      border: 1px solid var(--panel-border);
+      font-size: 0.95rem;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84em;
+      color: #bae6fd;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>Sistema de Reservas — Interface Mínima</h1>
+        <p class="subtitle">SQL explícito parametrizado (sem ORM) · Validações e erros diretamente do PostgreSQL</p>
+      </div>
+      <div class="badge" id="roleBadge">Conectando...</div>
+    </div>
+  </header>
+
+  <main>
+    <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+
+    <div class="grid">
+      <!-- 1. Criar reserva -->
+      <section class="card">
+        <h2>1. Criar Reserva</h2>
+        <p class="desc">Chama <code>criar_reserva(...)</code> sem validação local de conflito, capacidade ou limite.</p>
+        <form id="formCriar">
+          <div class="form-grid">
+            <label>
+              Usuário ID
+              <input type="number" name="usuario_id" value="1" required />
+            </label>
+            <label>
+              Sala ID
+              <input type="number" name="sala_id" value="1" required />
+            </label>
+            <label>
+              Participantes
+              <input type="number" name="qtd_participantes" value="10" required />
+            </label>
+            <label>
+              Início (TIMESTAMPTZ)
+              <input type="text" name="inicio" value="2026-12-23 14:00-03" required />
+            </label>
+            <label>
+              Fim (TIMESTAMPTZ)
+              <input type="text" name="fim" value="2026-12-23 16:00-03" required />
+            </label>
+            <label>
+              Finalidade
+              <input type="text" name="finalidade" value="Aula Prática BD" required />
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit">Criar Reserva</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 2. Cancelar reserva -->
+      <section class="card">
+        <h2>2. Cancelar Reserva</h2>
+        <p class="desc">Chama <code>cancelar_reserva(p_reserva_id, p_usuario_id)</code> no banco.</p>
+        <form id="formCancelar">
+          <div class="form-grid">
+            <label>
+              Reserva ID
+              <input type="number" name="reserva_id" required />
+            </label>
+            <label>
+              Usuário ID (opcional)
+              <input type="number" name="usuario_id" placeholder="Opcional" />
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit">Cancelar Reserva</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 3. Ocupação mensal -->
+      <section class="card">
+        <h2>3. Ocupação por Sala / Mês</h2>
+        <p class="desc">Chama <code>taxa_ocupacao(sala_id, mes)</code> no PostgreSQL.</p>
+        <form id="formOcupacao">
+          <div class="form-grid">
+            <label>
+              Sala ID
+              <input type="number" name="sala_id" value="1" required />
+            </label>
+            <label>
+              Mês (YYYY-MM)
+              <input type="text" name="mes" value="2026-12" required />
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit">Consultar Ocupação</button>
+          </div>
+        </form>
+        <div id="ocupacaoResultado"></div>
+      </section>
+    </div>
+
+    <!-- 4. Agenda de sala/dia -->
+    <section class="card">
+      <h2>4. Agenda de Sala / Dia</h2>
+      <p class="desc">Consulta <code>SELECT ... FROM v_agenda_dia</code> por ID ou código da sala e data civil.</p>
+      <form id="formAgenda">
+        <div class="form-grid">
+          <label>
+            Filtrar por
+            <select name="filtro_tipo" id="filtroTipo">
+              <option value="sala_id">Sala ID</option>
+              <option value="sala_codigo">Código da Sala</option>
+            </select>
+          </label>
+          <label>
+            Valor da Sala
+            <input type="text" name="filtro_valor" id="filtroValor" value="1" required />
+          </label>
+          <label>
+            Data (YYYY-MM-DD)
+            <input type="date" name="data" value="2026-12-23" required />
+          </label>
+        </div>
+        <div class="actions">
+          <button type="submit">Consultar Agenda</button>
+        </div>
+      </form>
+      <div id="agendaResultado">
+        <p class="empty">Preencha os filtros acima e clique em "Consultar Agenda".</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const feedbackEl = document.getElementById("feedback");
+    const roleBadgeEl = document.getElementById("roleBadge");
+    const agendaEl = document.getElementById("agendaResultado");
+    const ocupacaoEl = document.getElementById("ocupacaoResultado");
+
+    function escapeHtml(valor) {
+      return String(valor ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function mostrarFeedback(tipo, mensagem) {
+      feedbackEl.className = `feedback ${tipo}`;
+      feedbackEl.textContent = mensagem;
+    }
+
+    async function requestJson(url, options = {}) {
+      const resp = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.erro || "Erro desconhecido ao comunicar com o servidor.");
+      }
+      return data;
+    }
+
+    async function carregarStatus() {
+      try {
+        const status = await requestJson("/api/status");
+        roleBadgeEl.textContent = `Role ativa: ${status.role || "desconhecida"}`;
+      } catch (err) {
+        roleBadgeEl.textContent = "Banco indisponível";
+        mostrarFeedback("err", err.message);
+      }
+    }
+
+    function renderAgenda(rows) {
+      if (!rows.length) {
+        agendaEl.innerHTML = '<p class="empty">Nenhuma reserva ativa/concluída encontrada para esta sala e data.</p>';
+        return;
+      }
+
+      const linhas = rows.map((r) => `
+        <tr>
+          <td>#${escapeHtml(r.reserva_id)}</td>
+          <td>${escapeHtml(r.sala_codigo)} (${escapeHtml(r.sala_nome)})</td>
+          <td>${escapeHtml(r.inicio_local)} → ${escapeHtml(r.fim_local)}</td>
+          <td>${escapeHtml(r.usuario_nome)} (id=${escapeHtml(r.usuario_id)})</td>
+          <td>${escapeHtml(r.qtd_participantes)}</td>
+          <td>${escapeHtml(r.finalidade)}</td>
+          <td>${escapeHtml(r.status)}</td>
+          <td>
+            ${r.status === "ATIVA"
+              ? `<button type="button" class="danger" data-cancel-id="${escapeHtml(r.reserva_id)}" data-user-id="${escapeHtml(r.usuario_id)}">Cancelar</button>`
+              : "—"}
+          </td>
+        </tr>
+      `).join("");
+
+      agendaEl.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Sala</th>
+              <th>Horário Local</th>
+              <th>Solicitante</th>
+              <th>Partic.</th>
+              <th>Finalidade</th>
+              <th>Status</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody>${linhas}</tbody>
+        </table>
+      `;
+
+      agendaEl.querySelectorAll("button[data-cancel-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const reservaId = Number(btn.dataset.cancelId);
+          const usuarioId = Number(btn.dataset.userId);
+          try {
+            const res = await requestJson("/api/reservas/cancelar", {
+              method: "POST",
+              body: JSON.stringify({ reserva_id: reservaId, usuario_id: usuarioId }),
+            });
+            mostrarFeedback("ok", `Reserva #${res.id} cancelada com sucesso (status: ${res.status}).`);
+            document.getElementById("formAgenda").requestSubmit();
+          } catch (err) {
+            mostrarFeedback("err", err.message);
+          }
+        });
+      });
+    }
+
+    document.getElementById("formAgenda").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const tipo = fd.get("filtro_tipo");
+      const valor = String(fd.get("filtro_valor")).trim();
+      const data = fd.get("data");
+      const params = new URLSearchParams({ data: String(data) });
+      params.set(String(tipo), valor);
+
+      try {
+        const rows = await requestJson(`/api/agenda?${params.toString()}`);
+        renderAgenda(rows);
+        mostrarFeedback("ok", `Agenda carregada (${rows.length} registro(s)).`);
+      } catch (err) {
+        mostrarFeedback("err", err.message);
+      }
+    });
+
+    document.getElementById("formCriar").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        usuario_id: Number(fd.get("usuario_id")),
+        sala_id: Number(fd.get("sala_id")),
+        inicio: String(fd.get("inicio")),
+        fim: String(fd.get("fim")),
+        qtd_participantes: Number(fd.get("qtd_participantes")),
+        finalidade: String(fd.get("finalidade")),
+      };
+
+      try {
+        const res = await requestJson("/api/reservas", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        mostrarFeedback("ok", `Reserva #${res.id} criada com sucesso (status: ${res.status}).`);
+      } catch (err) {
+        mostrarFeedback("err", err.message);
+      }
+    });
+
+    document.getElementById("formCancelar").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const usuarioRaw = String(fd.get("usuario_id") || "").trim();
+      const payload = {
+        reserva_id: Number(fd.get("reserva_id")),
+        usuario_id: usuarioRaw ? Number(usuarioRaw) : null,
+      };
+
+      try {
+        const res = await requestJson("/api/reservas/cancelar", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        mostrarFeedback("ok", `Reserva #${res.id} cancelada com sucesso (status: ${res.status}).`);
+      } catch (err) {
+        mostrarFeedback("err", err.message);
+      }
+    });
+
+    document.getElementById("formOcupacao").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const params = new URLSearchParams({
+        sala_id: String(fd.get("sala_id")),
+        mes: String(fd.get("mes")).trim(),
+      });
+
+      try {
+        const rows = await requestJson(`/api/ocupacao?${params.toString()}`);
+        ocupacaoEl.innerHTML = `<div class="kpi">${JSON.stringify(rows)}</div>`;
+        mostrarFeedback("ok", "Taxa de ocupação consultada com sucesso.");
+      } catch (err) {
+        ocupacaoEl.innerHTML = "";
+        mostrarFeedback("err", err.message);
+      }
+    });
+
+    carregarStatus();
+  </script>
+</body>
+</html>

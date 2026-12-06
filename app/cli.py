@@ -18,6 +18,7 @@ from app.db import (
     consultar_ocupacao_mensal,
     criar_reserva,
 )
+from app.web import iniciar_servidor_web
 
 
 def _serializar_valor(valor: Any) -> Any:
@@ -147,6 +148,14 @@ def construir_parser() -> argparse.ArgumentParser:
         help="Mês de referência no formato YYYY-MM ou YYYY-MM-DD.",
     )
 
+    # 5. Servidor web HTML mínimo
+    p_web = subparsers.add_parser(
+        "web",
+        help="Inicia a interface web HTML mínima com as quatro operações.",
+    )
+    p_web.add_argument("--host", default="127.0.0.1", help="Endereço de escuta (padrão: 127.0.0.1).")
+    p_web.add_argument("--port", type=int, default=8000, help="Porta HTTP (padrão: 8000).")
+
     return parser
 
 
@@ -161,6 +170,10 @@ def executar_cli(argv: Sequence[str] | None = None) -> int:
     """
     parser = construir_parser()
     args = parser.parse_args(argv)
+
+    if args.comando == "web":
+        iniciar_servidor_web(host=args.host, port=args.port, dsn=args.dsn)
+        return 0
 
     try:
         with conectar_banco(args.dsn) as conn:

@@ -5,7 +5,10 @@ from __future__ import annotations
 import io
 import json
 import os
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from datetime import date
 from types import SimpleNamespace
@@ -16,6 +19,7 @@ import psycopg
 
 from app import db
 from app.cli import executar_cli
+from app.web import criar_servidor_http
 
 
 def _make_fake_pg_error(
@@ -156,6 +160,64 @@ class TestCliSemValidacaoLocal(unittest.TestCase):
         self.assertIn("[SQLSTATE 23514] Regra de capacidade violada no banco.", stderr.getvalue())
 
 
+class TestWebInterface(unittest.TestCase):
+    """Testes unitários do servidor HTTP mínimo e página HTML."""
+
+    def test_get_root_retorna_html_e_post_repassa_erro_409(self) -> None:
+        servidor = criar_servidor_http(host="127.0.0.1", port=0, dsn="postgresql://unused")
+        thread = threading.Thread(target=servidor.serve_forever, daemon=True)
+        thread.start()
+        base_url = f"http://127.0.0.1:{servidor.server_address[1]}"
+
+        try:
+            with urllib.request.urlopen(f"{base_url}/") as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("text/html", resp.headers.get("Content-Type", ""))
+                html = resp.read().decode("utf-8")
+                self.assertIn("1. Criar Reserva", html)
+                self.assertIn("2. Cancelar Reserva", html)
+                self.assertIn("3. Ocupação por Sala / Mês", html)
+                self.assertIn("4. Agenda de Sala / Dia", html)
+
+            conflito = db.ErroBancoDados(
+                "[SQLSTATE 23P01] Conflito de horário.",
+                sqlstate="23P01",
+                constraint="ex_reserva_sem_conflito",
+            )
+
+            @contextmanager
+            def fake_conectar(_dsn: str | None = None) -> Iterator[Any]:
+                yield MagicMock()
+
+            with patch("app.web.conectar_banco", fake_conectar), patch(
+                "app.web.criar_reserva", side_effect=conflito
+            ):
+                req = urllib.request.Request(
+                    f"{base_url}/api/reservas",
+                    data=json.dumps(
+                        {
+                            "usuario_id": 1,
+                            "sala_id": 1,
+                            "inicio": "2026-12-20 14:00-03",
+                            "fim": "2026-12-20 16:00-03",
+                            "qtd_participantes": 5,
+                            "finalidade": "Conflito",
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req)
+                self.assertEqual(ctx.exception.code, 409)
+                payload = json.loads(ctx.exception.read().decode("utf-8"))
+                self.assertEqual(payload["sqlstate"], "23P01")
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+            thread.join(timeout=2)
+
+
 @unittest.skipUnless(
     os.getenv("TEST_APP_DATABASE_URL"),
     "Defina TEST_APP_DATABASE_URL para executar os testes reais com PostgreSQL e role app_reservas.",
@@ -287,3 +349,84 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
         self.assertEqual(code, 0, msg=err)
         agenda_pos = json.loads(out)
         self.assertFalse(any(item["reserva_id"] == reserva_id for item in agenda_pos))
+
+    def test_interface_web_quatro_operacoes_e_erro_409_reais(self) -> None:
+        servidor = criar_servidor_http(host="127.0.0.1", port=0, dsn=self.dsn)
+        thread = threading.Thread(target=servidor.serve_forever, daemon=True)
+        thread.start()
+        base_url = f"http://127.0.0.1:{servidor.server_address[1]}"
+
+        try:
+            with urllib.request.urlopen(f"{base_url}/api/status") as resp:
+                status_data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(status_data["role"], "app_reservas")
+
+            # Criar via POST
+            req_criar = urllib.request.Request(
+                f"{base_url}/api/reservas",
+                data=json.dumps(
+                    {
+                        "usuario_id": self.usuario_id,
+                        "sala_id": self.sala_id,
+                        "inicio": "2026-12-24 09:00-03",
+                        "fim": "2026-12-24 11:00-03",
+                        "qtd_participantes": 8,
+                        "finalidade": "Teste Web Real",
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_criar) as resp:
+                self.assertEqual(resp.status, 201)
+                criada = json.loads(resp.read().decode("utf-8"))
+                reserva_id = int(criada["id"])
+
+            # Conflito real retorna HTTP 409 com SQLSTATE 23P01
+            req_conflito = urllib.request.Request(
+                f"{base_url}/api/reservas",
+                data=json.dumps(
+                    {
+                        "usuario_id": self.usuario_id,
+                        "sala_id": self.sala_id,
+                        "inicio": "2026-12-24 10:00-03",
+                        "fim": "2026-12-24 12:00-03",
+                        "qtd_participantes": 4,
+                        "finalidade": "Conflito Web",
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req_conflito)
+            self.assertEqual(ctx.exception.code, 409)
+
+            # Agenda via GET
+            with urllib.request.urlopen(
+                f"{base_url}/api/agenda?sala_id={self.sala_id}&data=2026-12-24"
+            ) as resp:
+                agenda = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(any(r["reserva_id"] == reserva_id for r in agenda))
+
+            # Ocupacao via GET
+            with urllib.request.urlopen(
+                f"{base_url}/api/ocupacao?sala_id={self.sala_id}&mes=2026-12"
+            ) as resp:
+                ocupacao = json.loads(resp.read().decode("utf-8"))
+                self.assertGreaterEqual(len(ocupacao), 1)
+
+            # Cancelar via POST
+            req_cancelar = urllib.request.Request(
+                f"{base_url}/api/reservas/cancelar",
+                data=json.dumps({"reserva_id": reserva_id, "usuario_id": self.usuario_id}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_cancelar) as resp:
+                cancelada = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(cancelada["status"], "CANCELADA")
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+            thread.join(timeout=2)
