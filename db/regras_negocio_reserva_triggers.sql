@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Triggers de Regras de Negócio da tabela `reserva`
--- Compatível com db/curupira_schema.sql (branch feat/create--db-tables-schema)
--- e db/log_reserva_trigger.sql (branch feat/Audit-Log--Inserts,-Updates-&-Cancellations)
+-- Compatível com db/curupira_schema.sql e db/log_reserva_trigger.sql
+-- (ambos integrados à branch main).
 --
 -- Ordem recomendada de execução:
 --   1. db/curupira_schema.sql                    (cria tipos, tabelas e constraints)

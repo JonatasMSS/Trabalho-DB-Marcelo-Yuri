@@ -3,8 +3,8 @@
 **Arquivos relacionados:**
 - Definição das triggers e índice parcial: [`db/regras_negocio_reserva_triggers.sql`](../../db/regras_negocio_reserva_triggers.sql)
 - Roteiro de testes automatizados em SQL direto: [`db/test_regras_negocio_reserva_triggers.sql`](../../db/test_regras_negocio_reserva_triggers.sql)
-- Schema principal do banco (branch `feat/create--db-tables-schema`): `db/curupira_schema.sql`
-- Auditoria de reservas (branch `feat/Audit-Log--Inserts,-Updates-&-Cancellations`): `db/log_reserva_trigger.sql`
+- Schema principal do banco (`main`): [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
+- Auditoria de reservas (`main`): [`db/log_reserva_trigger.sql`](../../db/log_reserva_trigger.sql)
 
 ---
 
@@ -115,17 +115,49 @@ O script [`db/test_regras_negocio_reserva_triggers.sql`](../../db/test_regras_ne
 
 ## 6. Como Executar via Docker
 
+> [!IMPORTANT]
+> No **Windows PowerShell 5.1**, `Get-Content arquivo.sql -Raw | docker compose exec -T db psql ...` lê e envia o stream em Windows-1252/ASCII por padrão, gravando mensagens `RAISE EXCEPTION` com mojibake (`duraÃ§Ã£o`, `usuÃ¡rio`) e quebrando validações de texto em UTF-8. Utilize redirecionamento binário via `cmd /c`, **Git Bash** ou **PowerShell 7+ (`pwsh`)**.
+
+### Windows (`cmd /c` a partir do PowerShell ou Prompt de Comando)
+
 ```powershell
 # 1. Subir o PostgreSQL (caso ainda não esteja rodando)
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d
 
-# 2. Garantir que o schema principal esteja aplicado
-git show feat/create--db-tables-schema:db/curupira_schema.sql | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+# 2. Garantir que o schema principal esteja aplicado (leitura direta do arquivo na main)
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\curupira_schema.sql"
 
-# 3. Instalar as triggers de regras de negócio
-Get-Content db/regras_negocio_reserva_triggers.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+# 3. Instalar as triggers de regras de negócio (UTF-8 preservado)
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\regras_negocio_reserva_triggers.sql"
 
 # 4. Rodar o roteiro de testes (válido, limite e violação)
-Get-Content db/test_regras_negocio_reserva_triggers.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\test_regras_negocio_reserva_triggers.sql"
+```
+
+### Git Bash / Linux / macOS (`bash`)
+
+```bash
+# 1. Subir o PostgreSQL (caso ainda não esteja rodando)
+[ -f .env ] || cp .env.example .env
+docker compose up -d
+
+# 2. Aplicar o schema principal (caso o banco ainda esteja vazio)
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/curupira_schema.sql
+
+# 3. Instalar as triggers de regras de negócio
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/regras_negocio_reserva_triggers.sql
+
+# 4. Rodar o roteiro de testes (válido, limite e violação)
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_regras_negocio_reserva_triggers.sql
+```
+
+### PowerShell 7+ (`pwsh`)
+
+No **PowerShell 7+**, o encoding padrão de entrada/saída é UTF-8 sem BOM (`-Encoding utf8`), permitindo o pipeline com `Get-Content`:
+
+```powershell
+Get-Content db/curupira_schema.sql -Raw -Encoding utf8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+Get-Content db/regras_negocio_reserva_triggers.sql -Raw -Encoding utf8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+Get-Content db/test_regras_negocio_reserva_triggers.sql -Raw -Encoding utf8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 ```
