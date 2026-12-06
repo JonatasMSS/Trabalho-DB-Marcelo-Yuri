@@ -16,15 +16,16 @@
 BEGIN;
 
 CREATE TEMP TABLE _ctx_func_teste (
-    usuario_ativo_id     INT NOT NULL,
-    usuario_outro_id     INT NOT NULL,
-    usuario_admin_id     INT NOT NULL,
-    usuario_inativo_id   INT NOT NULL,
-    sala_ativa_id        INT NOT NULL,
-    sala_inativa_id      INT NOT NULL,
-    reserva_1_id         INT,
-    reserva_2_id         INT,
-    reserva_concluida_id INT
+    usuario_ativo_id       INT NOT NULL,
+    usuario_outro_id       INT NOT NULL,
+    usuario_admin_id       INT NOT NULL,
+    usuario_inativo_id     INT NOT NULL,
+    usuario_admin_inat_id  INT NOT NULL,
+    sala_ativa_id          INT NOT NULL,
+    sala_inativa_id        INT NOT NULL,
+    reserva_1_id           INT,
+    reserva_2_id           INT,
+    reserva_concluida_id   INT
 ) ON COMMIT DROP;
 
 -- ----------------------------------------------------------------------------
@@ -56,6 +57,11 @@ u_inativo AS (
     VALUES ('FUNC202604', 'Usuario Inativo Funcoes', 'func.inativo@instituicao.edu.br', 'ALUNO', FALSE)
     RETURNING id
 ),
+u_admin_inat AS (
+    INSERT INTO usuario (idVinculo, nome, email, perfil, ativo)
+    VALUES ('FUNC202605', 'Admin Inativo Funcoes', 'func.admin.inativo@instituicao.edu.br', 'ADMIN', FALSE)
+    RETURNING id
+),
 s_ativa AS (
     INSERT INTO sala (codigo, nome, bloco, capacidade, tipo_sala_id, ativa)
     SELECT 'FNC-101', 'Sala Ativa Funcoes', 'Bloco F', 20, ts.id, TRUE
@@ -73,6 +79,7 @@ INSERT INTO _ctx_func_teste (
     usuario_outro_id,
     usuario_admin_id,
     usuario_inativo_id,
+    usuario_admin_inat_id,
     sala_ativa_id,
     sala_inativa_id
 )
@@ -81,9 +88,10 @@ SELECT
     u_outro.id,
     u_admin.id,
     u_inativo.id,
+    u_admin_inat.id,
     s_ativa.id,
     s_inativa.id
-FROM u_ativo, u_outro, u_admin, u_inativo, s_ativa, s_inativa;
+FROM u_ativo, u_outro, u_admin, u_inativo, u_admin_inat, s_ativa, s_inativa;
 
 -- ----------------------------------------------------------------------------
 -- 1. Sucesso na criação, conflito pela constraint, cancelamento e auditoria
@@ -288,6 +296,24 @@ BEGIN
         PERFORM cancelar_reserva(v_res_1.id, v_ctx.usuario_outro_id);
         RAISE EXCEPTION 'Deveria negar cancelamento por usuário não titular';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    -- 3.1b. Tentativa por usuário inativo (inclusive ADMIN inativo) deve falhar (23514)
+    BEGIN
+        PERFORM cancelar_reserva(v_res_1.id, v_ctx.usuario_inativo_id);
+        RAISE EXCEPTION 'Deveria negar cancelamento por usuário inativo';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+
+    BEGIN
+        PERFORM cancelar_reserva(v_res_1.id, v_ctx.usuario_admin_inat_id);
+        RAISE EXCEPTION 'Deveria negar cancelamento por ADMIN inativo';
+    EXCEPTION
+        WHEN check_violation THEN
+            GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+            IF v_message NOT ILIKE '%está inativo e não pode cancelar reservas%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada para ADMIN inativo: %', v_message;
+            END IF;
     END;
 
     -- 3.2. Cancelamento válido pelo titular

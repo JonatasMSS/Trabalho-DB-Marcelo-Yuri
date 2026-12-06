@@ -30,7 +30,7 @@ São disponibilizadas duas assinaturas sem ambiguidade (6 e 5 parâmetros), amba
 | **Principal (6 args)** | `(p_usuario_id INT, p_sala_id INT, p_inicio TIMESTAMPTZ, p_fim TIMESTAMPTZ, p_qtd_participantes INT, p_finalidade TEXT)` | `reserva` | Clientes Python (`psycopg`), que enviam `datetime` com fuso diretamente sem precisar montar `Range`. |
 | **Sobrecarga `TSTZRANGE` (5 args)** | `(p_usuario_id INT, p_sala_id INT, p_periodo TSTZRANGE, p_qtd_participantes INT, p_finalidade TEXT)` | `reserva` | Chamadas SQL que já manipulam intervalos `tstzrange` (`[inicio, fim)`). Delega para a assinatura principal após validar o range. |
 
-> **Convenção de intervalo:** A função principal constrói `tstzrange(p_inicio, p_fim, '[)')` (fechado no início, aberto no fim). Isso permite reservas consecutivas adjacentes na mesma sala (ex.: `14:00–16:00` e `16:00–18:00`) sem gerar falso conflito na borda.
+> **Convenção de intervalo:** A função principal constrói `tstzrange(p_inicio, p_fim, '[)')` (fechado no início, aberto no fim). Isso permite reservas consecutivas adjacentes na mesma sala (ex.: `14:00–16:00` e `16:00–18:00`) sem gerar falso conflito na borda. A sobrecarga `TSTZRANGE` extrai `lower(p_periodo)` e `upper(p_periodo)`, normalizando qualquer intervalo informado (como `[]` ou `()`) para o padrão `[)`.
 
 **Exemplo de chamada SQL:**
 ```sql
@@ -57,7 +57,7 @@ cancelar_reserva(
 | Parâmetro | Tipo | Obrigatório | Comportamento |
 | :--- | :--- | :--- | :--- |
 | `p_reserva_id` | `INT` | Sim | Identificador da reserva a cancelar. |
-| `p_usuario_id` | `INT` | Não (`NULL`) | Quando omitido (`NULL`), cancela diretamente pelo `p_reserva_id`. Quando informado, exige que o usuário exista e seja o titular (`reserva.usuario_id = p_usuario_id`) ou possua perfil `'ADMIN'`. |
+| `p_usuario_id` | `INT` | Não (`NULL`) | Quando omitido (`NULL`), cancela diretamente pelo `p_reserva_id`. Quando informado, exige que o usuário exista, esteja ativo (`ativo = TRUE`) e seja o titular (`reserva.usuario_id = p_usuario_id`) ou possua perfil `'ADMIN'`. |
 
 **Exemplos de chamada SQL:**
 ```sql
@@ -84,6 +84,7 @@ Todas as falhas utilizam `RAISE EXCEPTION` com mensagens legíveis e `SQLSTATE` 
 | `cancelar_reserva` | `reserva_id` ou `usuario_id` nulo / `<= 0` | `22023` | `invalid_parameter_value` | — |
 | `cancelar_reserva` | Reserva inexistente (`id` não encontrado) | **`P0002`** | **`no_data_found`** | `"Reserva não encontrada: não existe reserva cadastrada com id=..."` |
 | `cancelar_reserva` | `p_usuario_id` informado não existe | `23503` | `foreign_key_violation` | `fk_reserva_usuario` |
+| `cancelar_reserva` | `p_usuario_id` informado está inativo (`ativo = FALSE`, inclusive `'ADMIN'`) | `23514` | `check_violation` | `"Regra de elegibilidade violada: o usuário ... está inativo e não pode cancelar reservas."` |
 | `cancelar_reserva` | Solicitante não é o titular nem `'ADMIN'` | `42501` | `insufficient_privilege` | — |
 | `cancelar_reserva` | **Reserva já `CANCELADA` ou já `CONCLUIDA`** | **`55000`** | **`object_not_in_prerequisite_state`** | `"Cancelamento inválido: a reserva id=... já está com status CANCELADA..."` |
 
@@ -121,8 +122,8 @@ flowchart TD
     B -->|OK| C["2. SELECT * FROM reserva WHERE id = p_reserva_id FOR UPDATE"]
     C -->|NOT FOUND| E2["RAISE EXCEPTION (P0002)<br/>Reserva não encontrada"]
     C -->|Encontrada| D{"p_usuario_id informado?"}
-    D -->|Sim| D1["Verifica existência e se é titular ou ADMIN"]
-    D1 -->|Sem permissão| E3["RAISE EXCEPTION (42501)"]
+    D -->|Sim| D1["Verifica existência, ativo = TRUE<br/>e se é titular ou ADMIN"]
+    D1 -->|Inativo / Sem permissão| E3["RAISE EXCEPTION (23514 / 42501)"]
     D1 -->|OK| F{"status atual?"}
     D -->|Não| F
     F -->|CANCELADA| E4["RAISE EXCEPTION (55000)<br/>Reserva já está CANCELADA"]
@@ -246,3 +247,5 @@ Get-Content db/reserva_functions.sql -Raw | docker compose exec -T db psql -v ON
 # 4. Executar o roteiro de testes
 Get-Content db/test_reserva_functions.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 ```
+
+> **Atenção na ordem com `db/role_app_reservas.sql`:** este script define `criar_reserva` e `cancelar_reserva` com `SECURITY INVOKER` (padrão). O endurecimento com `SECURITY DEFINER`, `SET search_path` e `GRANT EXECUTE` para `app_reservas` é aplicado por `db/role_app_reservas.sql`. Sempre que `db/reserva_functions.sql` for reaplicado (`CREATE OR REPLACE FUNCTION`), reexecute `db/role_app_reservas.sql` em seguida para restaurar as permissões da role da aplicação.

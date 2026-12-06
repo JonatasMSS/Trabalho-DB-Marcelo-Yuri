@@ -262,6 +262,8 @@ AS $$
 DECLARE
     v_reserva        reserva%ROWTYPE;
     v_usuario_perfil perfil_usuario_enum;
+    v_usuario_ativo  BOOLEAN;
+    v_usuario_nome   VARCHAR(120);
 BEGIN
     IF p_reserva_id IS NULL OR p_reserva_id <= 0 THEN
         RAISE EXCEPTION
@@ -295,8 +297,8 @@ BEGIN
     END IF;
 
     IF p_usuario_id IS NOT NULL THEN
-        SELECT u.perfil
-        INTO v_usuario_perfil
+        SELECT u.perfil, u.ativo, u.nome
+        INTO v_usuario_perfil, v_usuario_ativo, v_usuario_nome
         FROM usuario u
         WHERE u.id = p_usuario_id;
 
@@ -307,6 +309,14 @@ BEGIN
                 USING ERRCODE = 'foreign_key_violation',
                       CONSTRAINT = 'fk_reserva_usuario',
                       HINT = 'Informe um usuario_id válido ou omita o parâmetro.';
+        END IF;
+
+        IF NOT v_usuario_ativo THEN
+            RAISE EXCEPTION
+                'Regra de elegibilidade violada: o usuário "%" (id=%) está inativo e não pode cancelar reservas.',
+                v_usuario_nome, p_usuario_id
+                USING ERRCODE = 'check_violation',
+                      HINT = 'Reative o cadastro do usuário (ativo = TRUE) antes de cancelar reservas.';
         END IF;
 
         IF v_reserva.usuario_id <> p_usuario_id
