@@ -287,9 +287,10 @@ BEGIN
     RAISE NOTICE '[OK] 6. Cancelamento libera o horário e reativação em conflito é bloqueada.';
 
     -- ------------------------------------------------------------------------
-    -- 7. Validações de tstzrange inválido (`ck_reserva_periodo_valido`)
-    --    Usa status = 'CANCELADA' para testar diretamente a CHECK constraint,
-    --    sem interceptação por triggers BEFORE exclusivas de reservas ATIVA.
+    -- 7. Validações de tstzrange inválido (`ck_reserva_periodo_valido` / trigger)
+    --    Usa status = 'CANCELADA' para isolar regras exclusivas de reservas ATIVA;
+    --    quando `trg_reserva_02_duracao_maxima` está instalada, ela intercepta
+    --    intervalos vazios ou infinitos antes da CHECK constraint.
     -- ------------------------------------------------------------------------
 
     -- 7a. Intervalo vazio ('empty')
@@ -303,9 +304,13 @@ BEGIN
             IF v_constraint = 'ck_reserva_periodo_valido' THEN
                 v_falhou := TRUE;
             END IF;
+        WHEN raise_exception THEN
+            IF SQLERRM LIKE '%Regra de período violada%' THEN
+                v_falhou := TRUE;
+            END IF;
     END;
     IF NOT v_falhou THEN
-        RAISE EXCEPTION 'Falha: intervalo vazio deveria ser rejeitado por ck_reserva_periodo_valido.';
+        RAISE EXCEPTION 'Falha: intervalo vazio deveria ser rejeitado por ck_reserva_periodo_valido ou trigger.';
     END IF;
 
     -- 7b. Início igual ao fim com limite fechado '[]'
@@ -369,9 +374,13 @@ BEGIN
             IF v_constraint = 'ck_reserva_periodo_valido' THEN
                 v_falhou := TRUE;
             END IF;
+        WHEN raise_exception THEN
+            IF SQLERRM LIKE '%Regra de período violada%' THEN
+                v_falhou := TRUE;
+            END IF;
     END;
     IF NOT v_falhou THEN
-        RAISE EXCEPTION 'Falha: intervalo sem fim (NULL) deveria ser rejeitado por ck_reserva_periodo_valido.';
+        RAISE EXCEPTION 'Falha: intervalo sem fim (NULL) deveria ser rejeitado por ck_reserva_periodo_valido ou trigger.';
     END IF;
 
     -- 7e. Limite inferior infinito/NULL
@@ -392,9 +401,13 @@ BEGIN
             IF v_constraint = 'ck_reserva_periodo_valido' THEN
                 v_falhou := TRUE;
             END IF;
+        WHEN raise_exception THEN
+            IF SQLERRM LIKE '%Regra de período violada%' THEN
+                v_falhou := TRUE;
+            END IF;
     END;
     IF NOT v_falhou THEN
-        RAISE EXCEPTION 'Falha: intervalo sem início (NULL) deveria ser rejeitado por ck_reserva_periodo_valido.';
+        RAISE EXCEPTION 'Falha: intervalo sem início (NULL) deveria ser rejeitado por ck_reserva_periodo_valido ou trigger.';
     END IF;
 
     -- 7f. Intervalo com limite fechado '[]' (deve exigir padrão semiaberto '[)')
