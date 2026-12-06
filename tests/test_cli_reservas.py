@@ -174,10 +174,13 @@ class TestWebInterface(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 self.assertIn("text/html", resp.headers.get("Content-Type", ""))
                 html = resp.read().decode("utf-8")
-                self.assertIn("1. Criar Reserva", html)
-                self.assertIn("2. Cancelar Reserva", html)
-                self.assertIn("3. Ocupação por Sala / Mês", html)
-                self.assertIn("4. Agenda de Sala / Dia", html)
+                self.assertIn("CURUPIRA", html)
+                self.assertNotIn("Visualização Mínima", html)
+                self.assertNotIn("Interface Mínima", html)
+                self.assertIn("Criar Reserva", html)
+                self.assertIn("Cancelar Reserva", html)
+                self.assertIn("Ocupação por Sala / Mês", html)
+                self.assertIn("Agenda de Sala / Dia", html)
 
             conflito = db.ErroBancoDados(
                 "[SQLSTATE 23P01] Conflito de horário.",
