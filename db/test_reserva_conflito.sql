@@ -19,6 +19,7 @@ BEGIN;
 DO $$
 DECLARE
     v_usuario_id       INT;
+    v_usuario_2_id     INT;
     v_tipo_sala_id     INT;
     v_sala_a_id        INT;
     v_sala_b_id        INT;
@@ -45,11 +46,17 @@ BEGIN
     END IF;
 
     -- ------------------------------------------------------------------------
-    -- 1. Massa de dados mínima (1 usuário, 1 tipo de sala, 2 salas: A e B)
+    -- 1. Massa de dados mínima (2 usuários, 1 tipo de sala, 2 salas: A e B)
+    --    Dois usuários evitam atingir o limite de 3 reservas ativas futuras
+    --    da trigger de regra de negócio ao testar Sala B e reativação.
     -- ------------------------------------------------------------------------
     INSERT INTO usuario (idVinculo, nome, email, perfil)
-    VALUES ('CONFL202601', 'Usuario Teste Conflito', 'conflito.teste@instituicao.edu.br', 'ALUNO')
+    VALUES ('CONFL202601', 'Usuario Teste Conflito 1', 'conflito.teste1@instituicao.edu.br', 'ALUNO')
     RETURNING id INTO v_usuario_id;
+
+    INSERT INTO usuario (idVinculo, nome, email, perfil)
+    VALUES ('CONFL202602', 'Usuario Teste Conflito 2', 'conflito.teste2@instituicao.edu.br', 'ALUNO')
+    RETURNING id INTO v_usuario_2_id;
 
     INSERT INTO tipo_sala (nome, descricao, duracao_maxima_horas)
     VALUES ('Tipo Teste Conflito', 'Tipo temporário para teste EXCLUDE GiST', 4)
@@ -220,7 +227,7 @@ BEGIN
     -- ------------------------------------------------------------------------
     INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
     VALUES (
-        v_usuario_id,
+        v_usuario_2_id,
         v_sala_b_id,
         tstzrange('2026-12-10 14:00:00-03', '2026-12-10 16:00:00-03', '[)'),
         12,
@@ -245,13 +252,15 @@ BEGIN
     );
 
     -- 6b. Cancelar a reserva base e criar nova reserva ATIVA no mesmo horário
+    --     (com v_usuario_2_id para que v_usuario_id fique abaixo do limite de 3
+    --      reservas ativas no passo 6c e o bloqueio venha da EXCLUDE constraint)
     UPDATE reserva
     SET status = 'CANCELADA', atualizado_em = clock_timestamp()
     WHERE id = v_res_base_id;
 
     INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
     VALUES (
-        v_usuario_id,
+        v_usuario_2_id,
         v_sala_a_id,
         tstzrange('2026-12-10 14:00:00-03', '2026-12-10 16:00:00-03', '[)'),
         15,
@@ -279,13 +288,15 @@ BEGIN
 
     -- ------------------------------------------------------------------------
     -- 7. Validações de tstzrange inválido (`ck_reserva_periodo_valido`)
+    --    Usa status = 'CANCELADA' para testar diretamente a CHECK constraint,
+    --    sem interceptação por triggers BEFORE exclusivas de reservas ATIVA.
     -- ------------------------------------------------------------------------
 
     -- 7a. Intervalo vazio ('empty')
     v_falhou := FALSE;
     BEGIN
-        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
-        VALUES (v_usuario_id, v_sala_a_id, 'empty'::tstzrange, 5, 'Intervalo vazio');
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (v_usuario_2_id, v_sala_a_id, 'empty'::tstzrange, 5, 'Intervalo vazio', 'CANCELADA');
     EXCEPTION
         WHEN check_violation THEN
             GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
@@ -300,13 +311,14 @@ BEGIN
     -- 7b. Início igual ao fim com limite fechado '[]'
     v_falhou := FALSE;
     BEGIN
-        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
         VALUES (
-            v_usuario_id,
+            v_usuario_2_id,
             v_sala_a_id,
             tstzrange('2026-12-11 14:00:00-03', '2026-12-11 14:00:00-03', '[]'),
             5,
-            'Início igual ao fim'
+            'Início igual ao fim',
+            'CANCELADA'
         );
     EXCEPTION
         WHEN check_violation THEN
@@ -322,13 +334,14 @@ BEGIN
     -- 7c. Início maior que fim (rejeitado pelo próprio tipo tstzrange - SQLSTATE 22000)
     v_falhou := FALSE;
     BEGIN
-        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
         VALUES (
-            v_usuario_id,
+            v_usuario_2_id,
             v_sala_a_id,
             tstzrange('2026-12-11 16:00:00-03', '2026-12-11 14:00:00-03', '[)'),
             5,
-            'Início maior que fim'
+            'Início maior que fim',
+            'CANCELADA'
         );
     EXCEPTION
         WHEN data_exception THEN
@@ -341,13 +354,14 @@ BEGIN
     -- 7d. Limite superior infinito/NULL
     v_falhou := FALSE;
     BEGIN
-        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
         VALUES (
-            v_usuario_id,
+            v_usuario_2_id,
             v_sala_a_id,
             tstzrange('2026-12-11 14:00:00-03', NULL, '[)'),
             5,
-            'Sem fim definido'
+            'Sem fim definido',
+            'CANCELADA'
         );
     EXCEPTION
         WHEN check_violation THEN
@@ -363,13 +377,14 @@ BEGIN
     -- 7e. Limite inferior infinito/NULL
     v_falhou := FALSE;
     BEGIN
-        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
         VALUES (
-            v_usuario_id,
+            v_usuario_2_id,
             v_sala_a_id,
             tstzrange(NULL, '2026-12-11 16:00:00-03', '[)'),
             5,
-            'Sem início definido'
+            'Sem início definido',
+            'CANCELADA'
         );
     EXCEPTION
         WHEN check_violation THEN
@@ -385,13 +400,14 @@ BEGIN
     -- 7f. Intervalo com limite fechado '[]' (deve exigir padrão semiaberto '[)')
     v_falhou := FALSE;
     BEGIN
-        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
         VALUES (
-            v_usuario_id,
+            v_usuario_2_id,
             v_sala_a_id,
             tstzrange('2026-12-11 14:00:00-03', '2026-12-11 16:00:00-03', '[]'),
             5,
-            'Limite fechado inválido'
+            'Limite fechado inválido',
+            'CANCELADA'
         );
     EXCEPTION
         WHEN check_violation THEN
