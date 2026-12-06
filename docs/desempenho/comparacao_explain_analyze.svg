@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" width="960" height="430" role="img" aria-label="Comparação EXPLAIN ANALYZE antes e depois dos dois índices adicionais">
+  <style>
+    .bg { fill: #ffffff; }
+    .card { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.2; rx: 10; }
+    .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 19px; font-weight: 700; fill: #0f172a; }
+    .subtitle { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12.5px; fill: #475569; }
+    .panel-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; font-weight: 700; fill: #1e293b; }
+    .label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; font-weight: 600; fill: #334155; }
+    .sublabel { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 10.5px; fill: #64748b; }
+    .val { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+    .badge { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 11px; font-weight: 700; fill: #065f46; }
+    .badge-bg { fill: #d1fae5; rx: 5; }
+    .bar-before { fill: #ef4444; rx: 4; }
+    .bar-after { fill: #10b981; rx: 4; }
+    .bar-track { fill: #e2e8f0; rx: 4; }
+    .legend { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; font-weight: 600; fill: #334155; }
+    .footnote { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 11px; fill: #64748b; }
+  </style>
+
+  <rect class="bg" x="0" y="0" width="960" height="430"/>
+
+  <!-- Header -->
+  <text class="title" x="28" y="36">Impacto dos Dois Índices Adicionais — EXPLAIN (ANALYZE, BUFFERS)</text>
+  <text class="subtitle" x="28" y="56">PostgreSQL 16.16 • trabalho_db (12.065 reservas, seed Issue #8) • mesmos dados e parâmetros antes e depois</text>
+
+  <!-- Legend -->
+  <rect class="bar-before" x="660" y="24" width="14" height="14"/>
+  <text class="legend" x="680" y="35">Antes (sem índices)</text>
+  <rect class="bar-after" x="815" y="24" width="14" height="14"/>
+  <text class="legend" x="835" y="35">Depois (com índices)</text>
+
+  <!-- Panel 1: Buffers em reserva -->
+  <rect class="card" x="28" y="76" width="292" height="310"/>
+  <text class="panel-title" x="46" y="104">1. Blocos Lidos em reserva</text>
+  <text class="sublabel" x="46" y="121">Buffers: shared hit (páginas de 8 KB — menor é melhor)</text>
+
+  <!-- P1 Q1 -->
+  <text class="label" x="46" y="154">Consulta 1 (v_agenda_dia)</text>
+  <rect class="badge-bg" x="234" y="140" width="68" height="20"/>
+  <text class="badge" x="245" y="154">-92,2%</text>
+  <rect class="bar-track" x="46" y="164" width="200" height="18"/>
+  <rect class="bar-before" x="46" y="164" width="200" height="18"/>
+  <text class="val" x="254" y="177">193</text>
+  <rect class="bar-track" x="46" y="188" width="200" height="18"/>
+  <rect class="bar-after" x="46" y="188" width="16" height="18"/>
+  <text class="val" x="254" y="201">15</text>
+
+  <!-- P1 Q2 -->
+  <text class="label" x="46" y="242">Consulta 2 (v_reservas_usuario)</text>
+  <rect class="badge-bg" x="234" y="228" width="68" height="20"/>
+  <text class="badge" x="245" y="242">-90,7%</text>
+  <rect class="bar-track" x="46" y="252" width="200" height="18"/>
+  <rect class="bar-before" x="46" y="252" width="200" height="18"/>
+  <text class="val" x="254" y="265">193</text>
+  <rect class="bar-track" x="46" y="276" width="200" height="18"/>
+  <rect class="bar-after" x="46" y="276" width="19" height="18"/>
+  <text class="val" x="254" y="289">18</text>
+
+  <!-- P1 Q2 control -->
+  <text class="label" x="46" y="328">Controle (Q2 sem LIMIT)</text>
+  <rect class="badge-bg" x="234" y="314" width="68" height="20"/>
+  <text class="badge" x="245" y="328">-65,3%</text>
+  <rect class="bar-track" x="46" y="338" width="200" height="14"/>
+  <rect class="bar-before" x="46" y="338" width="200" height="14"/>
+  <text class="val" x="254" y="349">193</text>
+  <rect class="bar-track" x="46" y="357" width="200" height="14"/>
+  <rect class="bar-after" x="46" y="357" width="69" height="14"/>
+  <text class="val" x="254" y="368">67</text>
+
+  <!-- Panel 2: Custo Estimado Total -->
+  <rect class="card" x="334" y="76" width="292" height="310"/>
+  <text class="panel-title" x="352" y="104">2. Custo Estimado (Planejador)</text>
+  <text class="sublabel" x="352" y="121">Unidades arbitrárias de custo total — menor é melhor</text>
+
+  <!-- P2 Q1 -->
+  <text class="label" x="352" y="154">Consulta 1 (v_agenda_dia)</text>
+  <rect class="badge-bg" x="540" y="140" width="68" height="20"/>
+  <text class="badge" x="551" y="154">-73,0%</text>
+  <rect class="bar-track" x="352" y="164" width="196" height="18"/>
+  <rect class="bar-before" x="352" y="164" width="196" height="18"/>
+  <text class="val" x="555" y="177">388,8</text>
+  <rect class="bar-track" x="352" y="188" width="196" height="18"/>
+  <rect class="bar-after" x="352" y="188" width="53" height="18"/>
+  <text class="val" x="555" y="201">104,8</text>
+
+  <!-- P2 Q2 -->
+  <text class="label" x="352" y="242">Consulta 2 (v_reservas_usuario)</text>
+  <rect class="badge-bg" x="540" y="228" width="68" height="20"/>
+  <text class="badge" x="551" y="242">-79,2%</text>
+  <rect class="bar-track" x="352" y="252" width="196" height="18"/>
+  <rect class="bar-before" x="352" y="252" width="179" height="18"/>
+  <text class="val" x="555" y="265">355,9</text>
+  <rect class="bar-track" x="352" y="276" width="196" height="18"/>
+  <rect class="bar-after" x="352" y="276" width="37" height="18"/>
+  <text class="val" x="555" y="289">74,2</text>
+
+  <!-- P2 Q2 control -->
+  <text class="label" x="352" y="328">Controle (Q2 sem LIMIT)</text>
+  <rect class="badge-bg" x="540" y="314" width="68" height="20"/>
+  <text class="badge" x="551" y="328">-53,2%</text>
+  <rect class="bar-track" x="352" y="338" width="196" height="14"/>
+  <rect class="bar-before" x="352" y="338" width="180" height="14"/>
+  <text class="val" x="555" y="349">356,4</text>
+  <rect class="bar-track" x="352" y="357" width="196" height="14"/>
+  <rect class="bar-after" x="352" y="357" width="84" height="14"/>
+  <text class="val" x="555" y="368">166,7</text>
+
+  <!-- Panel 3: Mediana de Tempo (5 execuções) -->
+  <rect class="card" x="640" y="76" width="292" height="310"/>
+  <text class="panel-title" x="658" y="104">3. Tempo Total (Mediana, 5 runs)</text>
+  <text class="sublabel" x="658" y="121">Execution Time em ms com cache quente — menor é melhor</text>
+
+  <!-- P3 Q1 -->
+  <text class="label" x="658" y="154">Consulta 1 (v_agenda_dia)</text>
+  <rect class="badge-bg" x="846" y="140" width="68" height="20"/>
+  <text class="badge" x="857" y="154">7,2× (-86%)</text>
+  <rect class="bar-track" x="658" y="164" width="184" height="18"/>
+  <rect class="bar-before" x="658" y="164" width="184" height="18"/>
+  <text class="val" x="850" y="177">1,397 ms</text>
+  <rect class="bar-track" x="658" y="188" width="184" height="18"/>
+  <rect class="bar-after" x="658" y="188" width="26" height="18"/>
+  <text class="val" x="850" y="201">0,195 ms</text>
+
+  <!-- P3 Q2 -->
+  <text class="label" x="658" y="242">Consulta 2 (v_reservas_usuario)</text>
+  <rect class="badge-bg" x="846" y="228" width="68" height="20"/>
+  <text class="badge" x="857" y="242">3,5× (-71%)</text>
+  <rect class="bar-track" x="658" y="252" width="184" height="18"/>
+  <rect class="bar-before" x="658" y="252" width="78" height="18"/>
+  <text class="val" x="850" y="265">0,592 ms</text>
+  <rect class="bar-track" x="658" y="276" width="184" height="18"/>
+  <rect class="bar-after" x="658" y="276" width="23" height="18"/>
+  <text class="val" x="850" y="289">0,171 ms</text>
+
+  <!-- P3 Q2 control -->
+  <text class="label" x="658" y="328">Controle (Q2 sem LIMIT)</text>
+  <rect class="badge-bg" x="846" y="314" width="68" height="20"/>
+  <text class="badge" x="857" y="328">2,3× (-56%)</text>
+  <rect class="bar-track" x="658" y="338" width="184" height="14"/>
+  <rect class="bar-before" x="658" y="338" width="71" height="14"/>
+  <text class="val" x="850" y="349">0,540 ms</text>
+  <rect class="bar-track" x="658" y="357" width="184" height="14"/>
+  <rect class="bar-after" x="658" y="357" width="31" height="14"/>
+  <text class="val" x="850" y="368">0,239 ms</text>
+
+  <!-- Footer -->
+  <text class="footnote" x="28" y="410">Índices criados: idx_reserva_sala_periodo_validas_gist (GiST parcial, 936 kB) e idx_reserva_usuario_inicio (B-tree funcional, 384 kB). Linhas descartadas em reserva: 11.259 → 0 (Q1) e 11.986 → 0 (Q2).</text>
+</svg>
