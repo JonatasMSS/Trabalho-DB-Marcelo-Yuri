@@ -33,7 +33,7 @@ As triggers operam exclusivamente sobre os campos já definidos em `db/curupira_
 | `reserva` | `sala_id` | `INT NOT NULL` | Identifica a sala para verificar `sala.ativa`, `sala.capacidade` e `tipo_sala.duracao_maxima_horas`. |
 | `reserva` | `periodo` | `TSTZRANGE NOT NULL` | Intervalo da reserva; `upper(periodo) - lower(periodo)` define a duração e `upper(periodo) > clock_timestamp()` define se ainda está vigente/futura. |
 | `reserva` | `qtd_participantes` | `INT NOT NULL` | Quantidade de pessoas informada; deve satisfazer `qtd_participantes <= sala.capacidade`. |
-| `reserva` | `status` | `status_reserva_enum` | Regras ativas só bloqueiam linhas com `NEW.status = 'ATIVA'`; transições para `'CANCELADA'` ou `'CONCLUIDA'` são sempre permitidas. |
+| `reserva` | `status` | `status_reserva_enum` | Regras de disponibilidade, capacidade, duração máxima e limite por usuário só bloqueiam linhas com `NEW.status = 'ATIVA'`; a validação de `periodo` não nulo, não vazio e finito (`trg_reserva_02_duracao_maxima`) executa para **qualquer** status (`ATIVA`, `CANCELADA`, `CONCLUIDA`), permitindo transições válidas de cancelamento e conclusão. |
 | `sala` | `capacidade` | `INT NOT NULL` | Limite superior de participantes aceito pela sala (`1..500`). |
 | `sala` | `ativa` | `BOOLEAN NOT NULL` | Impede novas reservas ativas ou transferências para salas desativadas (`FALSE`). |
 | `tipo_sala` | `duracao_maxima_horas` | `INT NOT NULL` | Teto de duração por reserva para salas daquele tipo (`1..12` horas). |
@@ -48,14 +48,16 @@ No PostgreSQL, triggers `BEFORE` de um mesmo evento executam em **ordem alfabét
 ```mermaid
 flowchart TD
     A["INSERT ou UPDATE em reserva"] --> B{"NEW.status = 'ATIVA'?"}
-    B -->|Não - CANCELADA / CONCLUIDA| Z["Permite operação<br/>(não bloqueia cancelamento/conclusão)"]
+    B -->|Não - CANCELADA / CONCLUIDA| D2["02: trg_reserva_02_duracao_maxima<br/>Valida periodo não nulo, não vazio e finito<br/>(pula 01, duração máxima e 03)"]
+    D2 -->|Violação| ERR2["RAISE EXCEPTION"]
+    D2 -->|OK| F["Grava linha e dispara constraints/AFTER triggers<br/>(ex: trg_auditar_reserva)"]
     B -->|Sim| C["01: trg_reserva_01_capacidade_e_elegibilidade<br/>sala.ativa? usuario.ativo?<br/>qtd_participantes <= sala.capacidade?"]
     C -->|Violação| ERR1["RAISE EXCEPTION"]
     C -->|OK| D["02: trg_reserva_02_duracao_maxima<br/>periodo finito e > 0?<br/>duracao <= tipo_sala.duracao_maxima_horas?"]
-    D -->|Violação| ERR2["RAISE EXCEPTION"]
+    D -->|Violação| ERR2
     D -->|OK| E["03: trg_reserva_03_limite_ativas_futuras<br/>Trava pg_advisory_xact_lock por usuario_id<br/>COUNT reservas ATIVA com upper(periodo) > agora < 3?"]
     E -->|Violação| ERR3["RAISE EXCEPTION"]
-    E -->|OK| F["Grava linha e dispara constraints/AFTER triggers<br/>(ex: trg_auditar_reserva)"]
+    E -->|OK| F
 ```
 
 ### Integração com `trg_auditar_reserva`
@@ -79,7 +81,7 @@ Como as três triggers são **`BEFORE`**, qualquer violação aborta a operaçã
 
 ### 4.2. Regra 2 — Duração máxima por tipo de sala (`trg_reserva_02_duracao_maxima`)
 - **Função:** `fn_validar_duracao_maxima_reserva()`
-- **Por que valida limites do `TSTZRANGE`:** A constraint `ck_reserva_periodo_valido` (`NOT isempty(periodo) AND lower(periodo) < upper(periodo)`) não barra intervalos infinitos como `tstzrange(inicio, NULL, '[)')`, pois em SQL a comparação `lower < NULL` resulta em `NULL` (aceito pelo `CHECK`). A trigger fecha essa lacuna verificando `lower_inf(NEW.periodo)` e `upper_inf(NEW.periodo)`.
+- **Por que valida limites do `TSTZRANGE` (para qualquer `status`):** Mesmo após o endurecimento de `ck_reserva_periodo_valido` com `lower_inf`, `upper_inf` e `isfinite`, validar `NEW.periodo IS NULL`, `isempty(NEW.periodo)`, `lower_inf(NEW.periodo)`, `upper_inf(NEW.periodo)`, `NOT isfinite(lower(NEW.periodo))` e `NOT isfinite(upper(NEW.periodo))` antes do retorno antecipado de `NEW.status <> 'ATIVA'` garante erro padronizado (`Regra de período violada`) tanto para limites abertos (`NULL`) quanto para timestamps `'±infinity'`, independentemente do status (`ATIVA`, `CANCELADA` ou `CONCLUIDA`). A verificação de duração positiva e teto por tipo de sala segue restrita a `NEW.status = 'ATIVA'`.
 - **Cálculo:**
   ```sql
   v_duracao := upper(NEW.periodo) - lower(NEW.periodo);
@@ -107,8 +109,8 @@ O script [`db/test_regras_negocio_reserva_triggers.sql`](../../db/test_regras_ne
 
 | Regra | Caso Válido | Caso Limite | Casos de Violação (`INSERT` e `UPDATE`) |
 | :--- | :--- | :--- | :--- |
-| **1. Capacidade e Elegibilidade** | 15 participantes em sala de 30; cancelamento permitido | 30 participantes em sala de 30 (`UPDATE`) | `INSERT` com 31; `UPDATE` para 31; `UPDATE` trocando para sala de 10; `INSERT` em sala inativa; `INSERT` para usuário inativo |
-| **2. Duração Máxima** | 2h em sala de máx. 4h | 4h exatas em sala de máx. 4h (`UPDATE`); 2h exatas em sala de máx. 2h (`INSERT`) | `INSERT` de 4h01min; `INSERT` com fim infinito (`NULL`); `UPDATE` de `periodo` para 5h; `UPDATE` trocando para sala de máx. 2h |
+| **1. Capacidade e Elegibilidade** | 15 participantes em sala de 30; `UPDATE` de `finalidade` após desativação da sala/usuário; cancelamento permitido | 30 participantes em sala de 30 (`UPDATE`) | `INSERT` com 31; `UPDATE` para 31; `UPDATE` trocando para sala de 10; `INSERT` em sala inativa; `INSERT` para usuário inativo; `UPDATE` trocando `sala_id`/`usuario_id` para registro inativo |
+| **2. Duração Máxima** | 2h em sala de máx. 4h | 4h exatas em sala de máx. 4h (`UPDATE`); 2h exatas em sala de máx. 2h (`INSERT`) | `INSERT` de 4h01min; `INSERT` com fim aberto (`NULL`) ou `'±infinity'` em `ATIVA`, `CANCELADA` e `CONCLUIDA`; `UPDATE` de `periodo` para 5h ou infinito/`'infinity'` em `CANCELADA`; `UPDATE` trocando para sala de máx. 2h |
 | **3. Limite de 3 Ativas Futuras** | 1ª e 2ª ativas futuras; passada/cancelada/concluída não contam; `UPDATE` na 3ª; nova vaga após cancelar 1 | 3ª reserva ativa futura permitida | `INSERT` da 4ª; `UPDATE` reativando `'CANCELADA'`; `UPDATE` movendo passada para o futuro; `UPDATE` transferindo `usuario_id` para quem já tem 3 |
 
 ---

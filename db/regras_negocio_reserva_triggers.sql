@@ -34,23 +34,33 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_capacidade    INT;
-    v_sala_ativa    BOOLEAN;
-    v_sala_codigo   VARCHAR(20);
-    v_sala_nome     VARCHAR(100);
-    v_usuario_ativo BOOLEAN;
-    v_usuario_nome  VARCHAR(120);
-    v_ativando_ou_criando BOOLEAN;
+    v_capacidade            INT;
+    v_sala_ativa            BOOLEAN;
+    v_sala_codigo           VARCHAR(20);
+    v_sala_nome             VARCHAR(100);
+    v_usuario_ativo         BOOLEAN;
+    v_usuario_nome          VARCHAR(120);
+    v_validar_sala_ativa    BOOLEAN;
+    v_validar_usuario_ativo BOOLEAN;
 BEGIN
     -- Cancelamentos e conclusões não devem ser bloqueados por regras de novas reservas ativas
     IF NEW.status <> 'ATIVA'::status_reserva_enum THEN
         RETURN NEW;
     END IF;
 
-    v_ativando_ou_criando := (
-        TG_OP = 'INSERT'
-        OR OLD.status IS DISTINCT FROM 'ATIVA'::status_reserva_enum
-    );
+    IF TG_OP = 'INSERT' THEN
+        v_validar_sala_ativa    := TRUE;
+        v_validar_usuario_ativo := TRUE;
+    ELSE
+        v_validar_sala_ativa := (
+            OLD.status IS DISTINCT FROM 'ATIVA'::status_reserva_enum
+            OR NEW.sala_id IS DISTINCT FROM OLD.sala_id
+        );
+        v_validar_usuario_ativo := (
+            OLD.status IS DISTINCT FROM 'ATIVA'::status_reserva_enum
+            OR NEW.usuario_id IS DISTINCT FROM OLD.usuario_id
+        );
+    END IF;
 
     -- Busca metadados da sala; se não existir, delega à FK `fk_reserva_sala`
     SELECT s.capacidade, s.ativa, s.codigo, s.nome
@@ -62,8 +72,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    IF (v_ativando_ou_criando OR NEW.sala_id IS DISTINCT FROM OLD.sala_id)
-       AND NOT v_sala_ativa THEN
+    IF v_validar_sala_ativa AND NOT v_sala_ativa THEN
         RAISE EXCEPTION
             'Regra de disponibilidade violada: a sala "%" (%) está inativa e não pode receber reservas ativas.',
             v_sala_codigo, v_sala_nome
@@ -83,9 +92,7 @@ BEGIN
     FROM usuario u
     WHERE u.id = NEW.usuario_id;
 
-    IF FOUND
-       AND (v_ativando_ou_criando OR NEW.usuario_id IS DISTINCT FROM OLD.usuario_id)
-       AND NOT v_usuario_ativo THEN
+    IF FOUND AND v_validar_usuario_ativo AND NOT v_usuario_ativo THEN
         RAISE EXCEPTION
             'Regra de elegibilidade violada: o usuário "%" (id=%) está inativo e não pode possuir novas reservas ativas.',
             v_usuario_nome, NEW.usuario_id
@@ -109,18 +116,20 @@ DECLARE
     v_duracao               INTERVAL;
     v_duracao_maxima        INTERVAL;
 BEGIN
-    IF NEW.status <> 'ATIVA'::status_reserva_enum THEN
-        RETURN NEW;
-    END IF;
-
-    -- Impede intervalos nulos, vazios ou abertos para infinito (que passariam em CHECK simples)
+    -- Impede intervalos nulos, vazios ou abertos/infinitos (inclusive em CANCELADA/CONCLUIDA)
     IF NEW.periodo IS NULL
        OR isempty(NEW.periodo)
        OR lower_inf(NEW.periodo)
-       OR upper_inf(NEW.periodo) THEN
+       OR upper_inf(NEW.periodo)
+       OR NOT isfinite(lower(NEW.periodo))
+       OR NOT isfinite(upper(NEW.periodo)) THEN
         RAISE EXCEPTION
             'Regra de período violada: o campo periodo deve possuir início e fim finitos e não pode ser vazio.'
             USING HINT = 'Informe um tstzrange válido com início e fim definidos, ex: tstzrange(inicio, fim, ''[)'').';
+    END IF;
+
+    IF NEW.status <> 'ATIVA'::status_reserva_enum THEN
+        RETURN NEW;
     END IF;
 
     SELECT ts.nome, ts.duracao_maxima_horas

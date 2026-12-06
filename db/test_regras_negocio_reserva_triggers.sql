@@ -200,6 +200,45 @@ BEGIN
             END IF;
     END;
 
+    -- 1.8 Caso violação no UPDATE de sala_id: transferir reserva ativa para sala inativa
+    BEGIN
+        UPDATE reserva
+        SET sala_id = v_ctx.sala_inativa_id
+        WHERE id = v_reserva_id;
+        RAISE EXCEPTION 'FALHA DE TESTE: UPDATE para sala inativa deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de disponibilidade violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em UPDATE sala inativa: %', v_erro_capturado;
+            END IF;
+    END;
+
+    -- 1.9 Caso violação no UPDATE de usuario_id: transferir reserva ativa para usuário inativo
+    BEGIN
+        UPDATE reserva
+        SET usuario_id = v_ctx.usuario_inativo_id
+        WHERE id = v_reserva_id;
+        RAISE EXCEPTION 'FALHA DE TESTE: UPDATE para usuário inativo deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de elegibilidade violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em UPDATE usuário inativo: %', v_erro_capturado;
+            END IF;
+    END;
+
+    -- 1.10 Caso válido no UPDATE: editar finalidade de reserva ativa após desativação da sala e do usuário
+    UPDATE sala SET ativa = FALSE WHERE id = v_ctx.sala_4h_cap30_id;
+    UPDATE usuario SET ativo = FALSE WHERE id = v_ctx.usuario_secundario_id;
+
+    UPDATE reserva
+    SET finalidade = 'Finalidade editada com sala e usuário desativados'
+    WHERE id = v_reserva_id;
+
+    UPDATE sala SET ativa = TRUE WHERE id = v_ctx.sala_4h_cap30_id;
+    UPDATE usuario SET ativo = TRUE WHERE id = v_ctx.usuario_secundario_id;
+
     -- Limpa reserva auxiliar desta seção via cancelamento (comprova que UPDATE -> CANCELADA funciona)
     UPDATE reserva SET status = 'CANCELADA' WHERE id = v_reserva_id;
 
@@ -283,7 +322,143 @@ BEGIN
             END IF;
     END;
 
-    -- 2.6 Caso violação no UPDATE de periodo: tentar estender de 4h para 5h
+    -- 2.6 Caso violação no INSERT: período infinito em reserva CANCELADA (upper_inf)
+    BEGIN
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (
+            v_ctx.usuario_secundario_id,
+            v_ctx.sala_4h_cap30_id,
+            tstzrange(v_base_futuro + INTERVAL '16 hours', NULL, '[)'),
+            8,
+            'Teste período infinito CANCELADA',
+            'CANCELADA'
+        );
+        RAISE EXCEPTION 'FALHA DE TESTE: INSERT CANCELADA com periodo infinito deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em período infinito CANCELADA: %', v_erro_capturado;
+            END IF;
+    END;
+
+    -- 2.7 Caso violação no INSERT: período infinito em reserva CONCLUIDA (upper_inf e lower_inf)
+    BEGIN
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (
+            v_ctx.usuario_secundario_id,
+            v_ctx.sala_4h_cap30_id,
+            tstzrange(v_base_futuro + INTERVAL '17 hours', NULL, '[)'),
+            8,
+            'Teste período infinito superior CONCLUIDA',
+            'CONCLUIDA'
+        );
+        RAISE EXCEPTION 'FALHA DE TESTE: INSERT CONCLUIDA com upper_inf deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em período infinito CONCLUIDA (upper_inf): %', v_erro_capturado;
+            END IF;
+    END;
+
+    BEGIN
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (
+            v_ctx.usuario_secundario_id,
+            v_ctx.sala_4h_cap30_id,
+            tstzrange(NULL, v_base_futuro + INTERVAL '18 hours', '[)'),
+            8,
+            'Teste período infinito inferior CONCLUIDA',
+            'CONCLUIDA'
+        );
+        RAISE EXCEPTION 'FALHA DE TESTE: INSERT CONCLUIDA com lower_inf deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em período infinito CONCLUIDA (lower_inf): %', v_erro_capturado;
+            END IF;
+    END;
+
+    -- 2.7b Caso violação no INSERT: timestamps ±infinity em ATIVA, CANCELADA e CONCLUIDA
+    BEGIN
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (
+            v_ctx.usuario_secundario_id,
+            v_ctx.sala_4h_cap30_id,
+            tstzrange(v_base_futuro + INTERVAL '18 hours', 'infinity'::timestamptz, '[)'),
+            8,
+            'Teste infinity ATIVA',
+            'ATIVA'
+        );
+        RAISE EXCEPTION 'FALHA DE TESTE: INSERT ATIVA com infinity deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em infinity ATIVA: %', v_erro_capturado;
+            END IF;
+    END;
+
+    BEGIN
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (
+            v_ctx.usuario_secundario_id,
+            v_ctx.sala_4h_cap30_id,
+            tstzrange('-infinity'::timestamptz, v_base_futuro + INTERVAL '18 hours', '[)'),
+            8,
+            'Teste -infinity ATIVA',
+            'ATIVA'
+        );
+        RAISE EXCEPTION 'FALHA DE TESTE: INSERT ATIVA com -infinity deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em -infinity ATIVA: %', v_erro_capturado;
+            END IF;
+    END;
+
+    BEGIN
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (
+            v_ctx.usuario_secundario_id,
+            v_ctx.sala_4h_cap30_id,
+            tstzrange(v_base_futuro + INTERVAL '19 hours', 'infinity'::timestamptz, '[)'),
+            8,
+            'Teste infinity CANCELADA',
+            'CANCELADA'
+        );
+        RAISE EXCEPTION 'FALHA DE TESTE: INSERT CANCELADA com infinity deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em infinity CANCELADA: %', v_erro_capturado;
+            END IF;
+    END;
+
+    BEGIN
+        INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade, status)
+        VALUES (
+            v_ctx.usuario_secundario_id,
+            v_ctx.sala_4h_cap30_id,
+            tstzrange('-infinity'::timestamptz, v_base_futuro + INTERVAL '20 hours', '[)'),
+            8,
+            'Teste -infinity CONCLUIDA',
+            'CONCLUIDA'
+        );
+        RAISE EXCEPTION 'FALHA DE TESTE: INSERT CONCLUIDA com -infinity deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em -infinity CONCLUIDA: %', v_erro_capturado;
+            END IF;
+    END;
+
+    -- 2.8 Caso violação no UPDATE de periodo: tentar estender de 4h para 5h
     BEGIN
         UPDATE reserva
         SET periodo = tstzrange(v_base_futuro, v_base_futuro + INTERVAL '5 hours', '[)')
@@ -297,7 +472,7 @@ BEGIN
             END IF;
     END;
 
-    -- 2.7 Caso violação no UPDATE de sala_id: mover reserva de 4h para sala cujo tipo permite 2h
+    -- 2.9 Caso violação no UPDATE de sala_id: mover reserva de 4h para sala cujo tipo permite 2h
     BEGIN
         UPDATE reserva
         SET sala_id = v_ctx.sala_2h_cap10_id
@@ -315,6 +490,34 @@ BEGIN
     UPDATE reserva
     SET status = 'CANCELADA'
     WHERE usuario_id = v_ctx.usuario_secundario_id AND status = 'ATIVA';
+
+    -- 2.10 Caso violação no UPDATE: período infinito em reserva já CANCELADA
+    BEGIN
+        UPDATE reserva
+        SET periodo = tstzrange(v_base_futuro, NULL, '[)')
+        WHERE id = v_reserva_id;
+        RAISE EXCEPTION 'FALHA DE TESTE: UPDATE em reserva CANCELADA com periodo infinito deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em período infinito UPDATE CANCELADA: %', v_erro_capturado;
+            END IF;
+    END;
+
+    -- 2.11 Caso violação no UPDATE: timestamp 'infinity' em reserva já CANCELADA
+    BEGIN
+        UPDATE reserva
+        SET periodo = tstzrange(v_base_futuro, 'infinity'::timestamptz, '[)')
+        WHERE id = v_reserva_id;
+        RAISE EXCEPTION 'FALHA DE TESTE: UPDATE em reserva CANCELADA com infinity deveria ter sido bloqueado.';
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_erro_capturado := SQLERRM;
+            IF v_erro_capturado NOT LIKE '%Regra de período violada%' THEN
+                RAISE EXCEPTION 'Mensagem inesperada em infinity UPDATE CANCELADA: %', v_erro_capturado;
+            END IF;
+    END;
 
     RAISE NOTICE 'OK [Regra 2]: Duração máxima por tipo de sala (válido, limite e violações INSERT/UPDATE) validada.';
 END

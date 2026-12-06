@@ -98,6 +98,8 @@ CREATE TABLE reserva (
         NOT isempty(periodo)
         AND NOT lower_inf(periodo)
         AND NOT upper_inf(periodo)
+        AND isfinite(lower(periodo))
+        AND isfinite(upper(periodo))
         AND lower_inc(periodo)
         AND NOT upper_inc(periodo)
         AND lower(periodo) < upper(periodo)
