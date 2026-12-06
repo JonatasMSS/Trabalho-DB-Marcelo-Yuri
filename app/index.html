@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CURUPIRA — Sistema de Reserva de Salas e Laboratórios</title>
+  <style>
+    :root {
+      --bg: #f1f2f4;
+      --surface: #ffffff;
+      --surface-alt: #f8f9fa;
+      --border: #d8dce3;
+      --border-light: #ebedf0;
+      --text: #22252a;
+      --muted: #646b75;
+      --navy: #273c66;
+      --gold: #e59a1a;
+      --blue: #2d73b8;
+      --blue-hover: #215991;
+      --danger: #c93b3b;
+      --danger-hover: #a72d2d;
+      --ok-bg: #edf7f1;
+      --ok-border: #3a9b62;
+      --ok-text: #1b5e36;
+      --err-bg: #fdf0f0;
+      --err-border: #d9534f;
+      --err-text: #8c2421;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Verdana, Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    /* Barra superior preta estilo SIGAA */
+    .top-bar {
+      background: #000000;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .top-bar-inner,
+    .brand-inner,
+    .nav-inner,
+    .quick-strip-inner,
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+
+    .top-bar-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 28px;
+    }
+
+    .top-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 400;
+      color: #d1d5db;
+    }
+
+    /* Cabeçalho branco com logo e identificação */
+    .brand-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .brand-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--navy);
+      line-height: 1;
+    }
+
+    .brand-subtitle {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--navy);
+      font-weight: 600;
+    }
+
+    .user-info {
+      text-align: right;
+      font-size: 11px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .user-info strong {
+      color: #111827;
+    }
+
+    .role-pill {
+      display: inline-block;
+      margin-top: 2px;
+      padding: 2px 8px;
+      border-radius: 3px;
+      background: #eef3fa;
+      border: 1px solid #c5d4ec;
+      color: var(--navy);
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    .avatar-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #e5eaf3;
+      border: 2px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--navy);
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    /* Barra de navegação preta */
+    .main-nav {
+      background: #000000;
+      color: #ffffff;
+    }
+
+    .nav-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-link {
+      color: #f3f4f6;
+      text-decoration: none;
+      padding: 9px 12px;
+      font-size: 12px;
+      display: inline-block;
+      transition: background 0.15s;
+    }
+
+    .nav-link:hover {
+      background: #24292f;
+      color: #ffffff;
+    }
+
+    /* Faixa cinza clara de destaque e atalhos */
+    .quick-strip {
+      background: #eaedf0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .quick-strip-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    .notice-box {
+      max-width: 560px;
+    }
+
+    .notice-title {
+      margin: 0 0 3px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #1f2937;
+    }
+
+    .notice-text {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .shortcuts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      align-items: center;
+    }
+
+    .shortcut-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 6px;
+      color: #374151;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-family: inherit;
+      text-decoration: none;
+    }
+
+    .shortcut-btn:hover {
+      color: var(--navy);
+    }
+
+    /* Área principal e cards estilo SIGAA */
+    .container {
+      padding-top: 18px;
+      padding-bottom: 32px;
+    }
+
+    .feedback {
+      display: none;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      white-space: pre-wrap;
+      font-size: 12px;
+    }
+
+    .feedback.ok {
+      display: block;
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+
+    .feedback.err {
+      display: block;
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 16px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    .panel-header {
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border-light);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 400;
+      color: #6b7280;
+    }
+
+    .panel-header-meta {
+      font-size: 11px;
+      color: var(--navy);
+    }
+
+    .panel-body {
+      padding: 14px 16px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #374151;
+    }
+
+    input, select {
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 3px;
+      background: #ffffff;
+      color: var(--text);
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid #93c5fd;
+      border-color: var(--blue);
+    }
+
+    .actions {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 3px;
+      border: 1px solid var(--blue);
+      background: var(--blue);
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      background: var(--blue-hover);
+      border-color: var(--blue-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+
+    .btn-danger:hover {
+      background: var(--danger-hover);
+      border-color: var(--danger-hover);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 12px;
+    }
+
+    th {
+      text-align: left;
+      padding: 7px 8px;
+      color: #6b7280;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      background: #fcfcfd;
+    }
+
+    td {
+      padding: 8px;
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: #f9fafb;
+    }
+
+    .status-tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .status-ativa {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .status-concluida {
+      background: #e0f2fe;
+      color: #075985;
+    }
+
+    .empty {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .kpi-box {
+      margin-top: 14px;
+      padding: 12px;
+      border: 1px solid var(--border-light);
+      background: var(--surface-alt);
+      border-radius: 4px;
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--blue);
+      transition: width 0.25s ease;
+    }
+
+    .divider {
+      border: 0;
+      border-top: 1px solid var(--border-light);
+      margin: 16px 0;
+    }
+
+    .sub-heading {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: var(--navy);
+    }
+  </style>
+</head>
+<body>
+  <!-- Barra superior institucional -->
+  <div class="top-bar">
+    <div class="top-bar-inner">
+      <span>UFPB · CURUPIRA</span>
+      <div class="top-bar-right">
+        <span>Gestão Integrada de Espaços Acadêmicos</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cabeçalho branco com marca Curupira -->
+  <header class="brand-header">
+    <div class="brand-inner">
+      <div class="brand-logo">
+        <svg width="46" height="46" viewBox="0 0 48 48" aria-hidden="true">
+          <polygon points="24,4 42,14 24,24 6,14" fill="#273c66" />
+          <polygon points="6,14 24,24 24,44 6,34" fill="#3b5998" />
+          <polygon points="42,14 42,34 24,44 24,24" fill="#e59a1a" />
+          <polyline points="24,4 24,24 6,14" fill="none" stroke="#ffffff" stroke-width="1.5" />
+          <polyline points="24,24 42,14" fill="none" stroke="#ffffff" stroke-width="1.5" />
+        </svg>
+        <div>
+          <h1 class="brand-title">CURUPIRA</h1>
+          <p class="brand-subtitle">Portal de Reserva de Salas e Laboratórios</p>
+        </div>
+      </div>
+
+      <div class="user-info">
+        <div>
+          <div><strong>Sessão Ativa</strong> · PostgreSQL</div>
+          <div>Período letivo: <strong>2026.2</strong></div>
+          <span class="role-pill" id="roleBadge">Conectando...</span>
+        </div>
+        <div class="avatar-circle" aria-hidden="true">CR</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Barra de menu principal -->
+  <nav class="main-nav" aria-label="Navegação principal">
+    <div class="nav-inner">
+      <a class="nav-link" href="#sec-agenda">Agenda de Salas ▾</a>
+      <a class="nav-link" href="#sec-reservar">Nova Reserva ▾</a>
+      <a class="nav-link" href="#sec-cancelar">Cancelamento ▾</a>
+      <a class="nav-link" href="#sec-ocupacao">Ocupação Mensal ▾</a>
+    </div>
+  </nav>
+
+  <!-- Faixa de aviso e atalhos com ícones -->
+  <section class="quick-strip">
+    <div class="quick-strip-inner">
+      <div class="notice-box">
+        <p class="notice-title">CURUPIRA — Controle de Reservas de Salas e Laboratórios</p>
+        <p class="notice-text">
+          Consulte a disponibilidade diária, registre novos agendamentos, cancele reservas e acompanhe a taxa de ocupação mensal diretamente pelo banco institucional.
+        </p>
+      </div>
+
+      <div class="shortcuts">
+        <a class="shortcut-btn" href="#sec-agenda">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2d73b8" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="17" rx="2" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+          <span>Agenda Diária</span>
+        </a>
+        <a class="shortcut-btn" href="#sec-reservar">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="1.8">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="12" y1="18" x2="12" y2="12" />
+            <line x1="9" y1="15" x2="15" y2="15" />
+          </svg>
+          <span>Criar Reserva</span>
+        </a>
+        <a class="shortcut-btn" href="#sec-cancelar">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="1.8">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="15" y1="9" x2="9" y2="15" />
+            <line x1="9" y1="9" x2="15" y2="15" />
+          </svg>
+          <span>Cancelar</span>
+        </a>
+        <a class="shortcut-btn" href="#sec-ocupacao">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="1.8">
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          <span>Taxa de Ocupação</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Conteúdo principal -->
+  <main class="container">
+    <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+
+    <!-- Painel principal (Agenda de Sala / Dia) -->
+    <section class="panel" id="sec-agenda">
+      <div class="panel-header">
+        <h2>Agenda de Sala / Dia</h2>
+        <span class="panel-header-meta">Visão diária · v_agenda_dia</span>
+      </div>
+      <div class="panel-body">
+        <form id="formAgenda">
+          <div class="form-grid">
+            <label>
+              Consultar por
+              <select name="filtro_tipo" id="filtroTipo">
+                <option value="sala_id">ID da Sala</option>
+                <option value="sala_codigo">Código da Sala</option>
+              </select>
+            </label>
+            <label>
+              Identificador da Sala
+              <input type="text" name="filtro_valor" id="filtroValor" value="1" required />
+            </label>
+            <label>
+              Data da Agenda
+              <input type="date" name="data" value="2026-12-23" required />
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn">Consultar Agenda</button>
+          </div>
+        </form>
+        <div id="agendaResultado">
+          <p class="empty">Informe a sala e a data acima para exibir as reservas do dia.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grade inferior em duas colunas -->
+    <div class="two-col">
+      <!-- Coluna esquerda: Criar e Cancelar -->
+      <section class="panel" id="sec-reservar">
+        <div class="panel-header">
+          <h2>Solicitação e Cancelamento</h2>
+          <span class="panel-header-meta">Operações transacionais</span>
+        </div>
+        <div class="panel-body">
+          <h3 class="sub-heading">Criar Reserva</h3>
+          <form id="formCriar">
+            <div class="form-grid">
+              <label>
+                Usuário ID
+                <input type="number" name="usuario_id" value="1" required />
+              </label>
+              <label>
+                Sala ID
+                <input type="number" name="sala_id" value="1" required />
+              </label>
+              <label>
+                Participantes
+                <input type="number" name="qtd_participantes" value="10" required />
+              </label>
+              <label>
+                Início (com fuso)
+                <input type="text" name="inicio" value="2026-12-23 14:00-03" required />
+              </label>
+              <label>
+                Fim (com fuso)
+                <input type="text" name="fim" value="2026-12-23 16:00-03" required />
+              </label>
+              <label>
+                Finalidade
+                <input type="text" name="finalidade" value="Aula Prática de Banco de Dados" required />
+              </label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn">Confirmar Reserva</button>
+            </div>
+          </form>
+
+          <hr class="divider" id="sec-cancelar" />
+
+          <h3 class="sub-heading">Cancelar Reserva</h3>
+          <form id="formCancelar">
+            <div class="form-grid">
+              <label>
+                Reserva ID
+                <input type="number" name="reserva_id" required />
+              </label>
+              <label>
+                Usuário ID (opcional)
+                <input type="number" name="usuario_id" placeholder="Titular ou ADMIN" />
+              </label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn">Cancelar Reserva</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Coluna direita: Ocupação por Sala / Mês -->
+      <section class="panel" id="sec-ocupacao">
+        <div class="panel-header">
+          <h2>Ocupação por Sala / Mês</h2>
+          <span class="panel-header-meta">Indicador mensal · taxa_ocupacao</span>
+        </div>
+        <div class="panel-body">
+          <form id="formOcupacao">
+            <div class="form-grid">
+              <label>
+                Sala ID
+                <input type="number" name="sala_id" value="1" required />
+              </label>
+              <label>
+                Mês de Referência (YYYY-MM)
+                <input type="text" name="mes" value="2026-12" required />
+              </label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn">Consultar Ocupação</button>
+            </div>
+          </form>
+          <div id="ocupacaoResultado">
+            <p class="empty">Consulte a porcentagem de ocupação mensal de uma sala.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const feedbackEl = document.getElementById("feedback");
+    const roleBadgeEl = document.getElementById("roleBadge");
+    const agendaEl = document.getElementById("agendaResultado");
+    const ocupacaoEl = document.getElementById("ocupacaoResultado");
+
+    function escapeHtml(valor) {
+      return String(valor ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function mostrarFeedback(tipo, mensagem) {
+      feedbackEl.className = `feedback ${tipo}`;
+      feedbackEl.textContent = mensagem;
+    }
+
+    async function requestJson(url, options = {}) {
+      const resp = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.erro || "Erro desconhecido ao comunicar com o servidor.");
+      }
+      return data;
+    }
+
+    async function carregarStatus() {
+      try {
+        const status = await requestJson("/api/status");
+        roleBadgeEl.textContent = `Role: ${status.role || "desconhecida"}`;
+      } catch (err) {
+        roleBadgeEl.textContent = "Banco indisponível";
+        mostrarFeedback("err", err.message);
+      }
+    }
+
+    function renderAgenda(rows) {
+      if (!rows.length) {
+        agendaEl.innerHTML = '<p class="empty">Nenhuma reserva ativa ou concluída encontrada para esta sala e data.</p>';
+        return;
+      }
+
+      const linhas = rows.map((r) => {
+        const statusClass = r.status === "ATIVA" ? "status-ativa" : "status-concluida";
+        return `
+          <tr>
+            <td>#${escapeHtml(r.reserva_id)}</td>
+            <td><strong>${escapeHtml(r.sala_codigo)}</strong> — ${escapeHtml(r.sala_nome)}</td>
+            <td>${escapeHtml(r.inicio_local)} → ${escapeHtml(r.fim_local)}</td>
+            <td>${escapeHtml(r.usuario_nome)} (id=${escapeHtml(r.usuario_id)})</td>
+            <td>${escapeHtml(r.qtd_participantes)}</td>
+            <td>${escapeHtml(r.finalidade)}</td>
+            <td><span class="status-tag ${statusClass}">${escapeHtml(r.status)}</span></td>
+            <td>
+              ${r.status === "ATIVA"
+                ? `<button type="button" class="btn btn-danger" data-cancel-id="${escapeHtml(r.reserva_id)}" data-user-id="${escapeHtml(r.usuario_id)}">Cancelar</button>`
+                : "—"}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      agendaEl.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Sala</th>
+              <th>Horário Local</th>
+              <th>Solicitante</th>
+              <th>Partic.</th>
+              <th>Finalidade</th>
+              <th>Status</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody>${linhas}</tbody>
+        </table>
+      `;
+
+      agendaEl.querySelectorAll("button[data-cancel-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const reservaId = Number(btn.dataset.cancelId);
+          const usuarioId = Number(btn.dataset.userId);
+          try {
+            const res = await requestJson("/api/reservas/cancelar", {
+              method: "POST",
+              body: JSON.stringify({ reserva_id: reservaId, usuario_id: usuarioId }),
+            });
+            mostrarFeedback("ok", `Reserva #${res.id} cancelada com sucesso (status: ${res.status}).`);
+            await carregarAgenda({ atualizarFeedback: false });
+          } catch (err) {
+            mostrarFeedback("err", err.message);
+          }
+        });
+      });
+    }
+
+    async function carregarAgenda({ atualizarFeedback = true } = {}) {
+      const fd = new FormData(document.getElementById("formAgenda"));
+      const tipo = fd.get("filtro_tipo");
+      const valor = String(fd.get("filtro_valor")).trim();
+      const data = fd.get("data");
+      const params = new URLSearchParams({ data: String(data) });
+      params.set(String(tipo), valor);
+
+      try {
+        const rows = await requestJson(`/api/agenda?${params.toString()}`);
+        renderAgenda(rows);
+        if (atualizarFeedback) {
+          mostrarFeedback("ok", `Agenda consultada (${rows.length} registro(s) encontrado(s)).`);
+        }
+      } catch (err) {
+        if (atualizarFeedback) {
+          mostrarFeedback("err", err.message);
+        }
+      }
+    }
+
+    document.getElementById("formAgenda").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await carregarAgenda({ atualizarFeedback: true });
+    });
+
+    document.getElementById("formCriar").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        usuario_id: Number(fd.get("usuario_id")),
+        sala_id: Number(fd.get("sala_id")),
+        inicio: String(fd.get("inicio")),
+        fim: String(fd.get("fim")),
+        qtd_participantes: Number(fd.get("qtd_participantes")),
+        finalidade: String(fd.get("finalidade")),
+      };
+
+      try {
+        const res = await requestJson("/api/reservas", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        mostrarFeedback("ok", `Reserva #${res.id} criada com sucesso (status: ${res.status}).`);
+        await carregarAgenda({ atualizarFeedback: false });
+      } catch (err) {
+        mostrarFeedback("err", err.message);
+      }
+    });
+
+    document.getElementById("formCancelar").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const usuarioRaw = String(fd.get("usuario_id") || "").trim();
+      const payload = {
+        reserva_id: Number(fd.get("reserva_id")),
+        usuario_id: usuarioRaw ? Number(usuarioRaw) : null,
+      };
+
+      try {
+        const res = await requestJson("/api/reservas/cancelar", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        mostrarFeedback("ok", `Reserva #${res.id} cancelada com sucesso (status: ${res.status}).`);
+        await carregarAgenda({ atualizarFeedback: false });
+      } catch (err) {
+        mostrarFeedback("err", err.message);
+      }
+    });
+
+    document.getElementById("formOcupacao").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const params = new URLSearchParams({
+        sala_id: String(fd.get("sala_id")),
+        mes: String(fd.get("mes")).trim(),
+      });
+
+      try {
+        const rows = await requestJson(`/api/ocupacao?${params.toString()}`);
+        const primeiro = rows[0] || {};
+        const valorNumerico = Number(Object.values(primeiro)[0] ?? 0);
+        const largura = Math.max(0, Math.min(100, Number.isFinite(valorNumerico) ? valorNumerico : 0));
+        ocupacaoEl.innerHTML = `
+          <div class="kpi-box">
+            <div class="kpi-value">${escapeHtml(Number.isFinite(valorNumerico) ? valorNumerico.toFixed(2) : valorNumerico)}%</div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width: ${largura}%"></div>
+            </div>
+          </div>
+        `;
+        mostrarFeedback("ok", "Taxa de ocupação mensal consultada com sucesso.");
+      } catch (err) {
+        ocupacaoEl.innerHTML = "";
+        mostrarFeedback("err", err.message);
+      }
+    });
+
+    carregarStatus();
+  </script>
+</body>
+</html>
