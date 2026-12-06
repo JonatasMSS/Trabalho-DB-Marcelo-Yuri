@@ -1,8 +1,9 @@
-# Documentação da Interface Mínima CLI (`app`)
+# Documentação da Interface Mínima CLI e Web HTML (`app`)
 
 **Arquivos relacionados:**
 - Camada de acesso SQL explícito (sem ORM): [`app/db.py`](../../app/db.py)
 - Interface de linha de comando (`argparse`): [`app/cli.py`](../../app/cli.py) e [`app/__main__.py`](../../app/__main__.py)
+- Servidor HTTP mínimo e página HTML: [`app/web.py`](../../app/web.py) e [`app/index.html`](../../app/index.html)
 - Testes unitários e de integração: [`tests/test_cli_reservas.py`](../../tests/test_cli_reservas.py)
 - Dependências Python: [`requirements.txt`](../../requirements.txt)
 
@@ -10,7 +11,7 @@
 
 ## 1. Visão Geral e Princípios
 
-A CLI (`python -m app`) implementa a interface mínima para as **quatro operações** do sistema de reservas de salas:
+A aplicação (`python -m app`) oferece **interface CLI** e **interface web HTML mínima** (`python -m app web`, usando apenas `http.server` da biblioteca padrão do Python) para as **quatro operações** do sistema de reservas de salas:
 
 | Operação | Subcomando | Objeto SQL utilizado | Tipo de acesso |
 | :--- | :--- | :--- | :--- |
@@ -143,6 +144,21 @@ python -m app cancelar --reserva-id 3 --usuario-id 1
 ```
 
 Também é possível adicionar `--json` antes do subcomando (ex.: `python -m app --json agenda --sala-id 1 --data 2026-12-23`) para saída estruturada em JSON.
+
+### 3.5. Interface Web HTML Mínima (`web`)
+
+Para visualizar e operar as quatro ações pelo navegador (sem adicionar frameworks ou dependências externas):
+
+```powershell
+python -m app web --host 127.0.0.1 --port 8000
+```
+
+Depois acesse `http://127.0.0.1:8000` no navegador. A página [`app/index.html`](../../app/index.html) consome as rotas HTTP de [`app/web.py`](../../app/web.py), que reutilizam diretamente as funções SQL parametrizadas de [`app/db.py`](../../app/db.py):
+- `GET /`: página HTML com os formulários de **Criar Reserva**, **Cancelar Reserva**, **Ocupação por Sala / Mês** e **Agenda de Sala / Dia** (com botão direto de cancelamento na tabela).
+- `GET /api/status`: exibe a role ativa no PostgreSQL (`app_reservas`).
+- `GET /api/agenda?sala_id=...&data=YYYY-MM-DD` (ou `sala_codigo=...`).
+- `POST /api/reservas` e `POST /api/reservas/cancelar`.
+- `GET /api/ocupacao?sala_id=...&mes=YYYY-MM`.
 
 ---
 
