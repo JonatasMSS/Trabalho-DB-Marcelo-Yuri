@@ -116,11 +116,13 @@ DECLARE
     v_duracao               INTERVAL;
     v_duracao_maxima        INTERVAL;
 BEGIN
-    -- Impede intervalos nulos, vazios ou abertos para infinito (inclusive em CANCELADA/CONCLUIDA)
+    -- Impede intervalos nulos, vazios ou abertos/infinitos (inclusive em CANCELADA/CONCLUIDA)
     IF NEW.periodo IS NULL
        OR isempty(NEW.periodo)
        OR lower_inf(NEW.periodo)
-       OR upper_inf(NEW.periodo) THEN
+       OR upper_inf(NEW.periodo)
+       OR NOT isfinite(lower(NEW.periodo))
+       OR NOT isfinite(upper(NEW.periodo)) THEN
         RAISE EXCEPTION
             'Regra de período violada: o campo periodo deve possuir início e fim finitos e não pode ser vazio.'
             USING HINT = 'Informe um tstzrange válido com início e fim definidos, ex: tstzrange(inicio, fim, ''[)'').';
