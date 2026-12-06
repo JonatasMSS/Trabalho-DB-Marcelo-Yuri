@@ -10,7 +10,8 @@ import unittest
 import urllib.error
 import urllib.request
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from datetime import date
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Iterator
 from unittest.mock import MagicMock, patch
@@ -80,7 +81,7 @@ class TestDbHelpers(unittest.TestCase):
         self.assertIn("Dica: Escolha outro horário.", str(erro_formatado))
 
     def test_obter_database_url_prioriza_dsn_e_app_database_url(self) -> None:
-        with patch("app.db.load_dotenv"):
+        with patch("app.db.load_dotenv") as mock_load_dotenv:
             with patch.dict(
                 os.environ,
                 {
@@ -93,10 +94,26 @@ class TestDbHelpers(unittest.TestCase):
                     db.obter_database_url("postgresql://custom@localhost/db"),
                     "postgresql://custom@localhost/db",
                 )
+                mock_load_dotenv.assert_not_called()
                 self.assertEqual(
                     db.obter_database_url(),
                     "postgresql://app_reservas:x@localhost:5432/trabalho_db",
                 )
+                mock_load_dotenv.assert_called_once()
+
+    def test_consultar_status_conexao_converte_psycopg_error_em_erro_banco(self) -> None:
+        fake_conn = MagicMock()
+        fake_conn.execute.side_effect = _make_fake_pg_error(
+            psycopg.errors.OperationalError,
+            "Conexão perdida durante SELECT current_user.",
+            sqlstate="08006",
+        )
+        with patch("app.db._abrir_conexao", return_value=fake_conn):
+            with self.assertRaises(db.ErroBancoDados) as ctx:
+                db.consultar_status_conexao("postgresql://unused")
+        self.assertEqual(ctx.exception.sqlstate, "08006")
+        fake_conn.execute.assert_called_once()
+        fake_conn.close.assert_called_once()
 
     def test_obter_database_url_sem_config_lanca_erro(self) -> None:
         with patch("app.db.load_dotenv"):
@@ -159,17 +176,92 @@ class TestCliSemValidacaoLocal(unittest.TestCase):
         fake_conn.execute.assert_called_once()
         self.assertIn("[SQLSTATE 23514] Regra de capacidade violada no banco.", stderr.getvalue())
 
+    def test_subcomandos_agenda_cancelar_e_ocupacao(self) -> None:
+        fake_conn = MagicMock()
+        fake_conn.transaction.return_value.__enter__ = MagicMock(return_value=None)
+        fake_conn.transaction.return_value.__exit__ = MagicMock(return_value=False)
+
+        @contextmanager
+        def fake_conectar(_dsn: str | None = None) -> Iterator[Any]:
+            yield fake_conn
+
+        # agenda
+        fake_conn.execute.return_value.fetchall.return_value = [
+            {
+                "reserva_id": 10,
+                "sala_id": 1,
+                "sala_codigo": "A-101",
+                "inicio_local": datetime(2026, 12, 23, 14, 0, tzinfo=timezone.utc),
+                "status": "ATIVA",
+            }
+        ]
+        out_agenda = io.StringIO()
+        with patch("app.cli.conectar_banco", fake_conectar), redirect_stdout(out_agenda):
+            code = executar_cli(["--json", "agenda", "--sala-codigo", "A-101", "--data", "2026-12-23"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out_agenda.getvalue())[0]["sala_codigo"], "A-101")
+
+        # cancelar
+        fake_conn.execute.return_value.fetchone.return_value = {
+            "id": 10,
+            "usuario_id": 1,
+            "sala_id": 1,
+            "status": "CANCELADA",
+        }
+        out_cancelar = io.StringIO()
+        with patch("app.cli.conectar_banco", fake_conectar), redirect_stdout(out_cancelar):
+            code = executar_cli(["--json", "cancelar", "--reserva-id", "10", "--usuario-id", "1"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out_cancelar.getvalue())["status"], "CANCELADA")
+
+        # ocupacao
+        fake_conn.execute.return_value.fetchall.return_value = [
+            {"taxa_ocupacao": Decimal("12.50")}
+        ]
+        out_ocupacao = io.StringIO()
+        with patch("app.cli.conectar_banco", fake_conectar), redirect_stdout(out_ocupacao):
+            code = executar_cli(["--json", "ocupacao", "--sala-id", "1", "--mes", "2026-12"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out_ocupacao.getvalue())[0]["taxa_ocupacao"], 12.5)
+
+
+def _requisicao_json(
+    url: str,
+    *,
+    method: str = "GET",
+    body: dict[str, Any] | bytes | None = None,
+) -> tuple[int, dict[str, Any] | list[Any]]:
+    raw = json.dumps(body).encode("utf-8") if isinstance(body, dict) else body
+    req = urllib.request.Request(
+        url,
+        data=raw,
+        headers={"Content-Type": "application/json"},
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read().decode("utf-8"))
+
 
 class TestWebInterface(unittest.TestCase):
     """Testes unitários do servidor HTTP mínimo e página HTML."""
 
-    def test_get_root_retorna_html_e_post_repassa_erro_409(self) -> None:
+    @contextmanager
+    def _servidor_web(self) -> Iterator[str]:
         servidor = criar_servidor_http(host="127.0.0.1", port=0, dsn="postgresql://unused")
         thread = threading.Thread(target=servidor.serve_forever, daemon=True)
         thread.start()
-        base_url = f"http://127.0.0.1:{servidor.server_address[1]}"
-
         try:
+            yield f"http://127.0.0.1:{servidor.server_address[1]}"
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+            thread.join(timeout=2)
+
+    def test_get_root_retorna_html_e_post_repassa_erro_409(self) -> None:
+        with self._servidor_web() as base_url:
             with urllib.request.urlopen(f"{base_url}/") as resp:
                 self.assertEqual(resp.status, 200)
                 self.assertIn("text/html", resp.headers.get("Content-Type", ""))
@@ -181,6 +273,9 @@ class TestWebInterface(unittest.TestCase):
                 self.assertIn("Cancelar Reserva", html)
                 self.assertIn("Ocupação por Sala / Mês", html)
                 self.assertIn("Agenda de Sala / Dia", html)
+                self.assertIn("carregarAgenda", html)
+                self.assertIn("atualizarFeedback: false", html)
+                self.assertNotIn("requestSubmit()", html)
 
             conflito = db.ErroBancoDados(
                 "[SQLSTATE 23P01] Conflito de horário.",
@@ -195,30 +290,155 @@ class TestWebInterface(unittest.TestCase):
             with patch("app.web.conectar_banco", fake_conectar), patch(
                 "app.web.criar_reserva", side_effect=conflito
             ):
-                req = urllib.request.Request(
+                status, payload = _requisicao_json(
                     f"{base_url}/api/reservas",
-                    data=json.dumps(
-                        {
-                            "usuario_id": 1,
-                            "sala_id": 1,
-                            "inicio": "2026-12-20 14:00-03",
-                            "fim": "2026-12-20 16:00-03",
-                            "qtd_participantes": 5,
-                            "finalidade": "Conflito",
-                        }
-                    ).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
                     method="POST",
+                    body={
+                        "usuario_id": 1,
+                        "sala_id": 1,
+                        "inicio": "2026-12-20 14:00-03",
+                        "fim": "2026-12-20 16:00-03",
+                        "qtd_participantes": 5,
+                        "finalidade": "Conflito",
+                    },
                 )
-                with self.assertRaises(urllib.error.HTTPError) as ctx:
-                    urllib.request.urlopen(req)
-                self.assertEqual(ctx.exception.code, 409)
-                payload = json.loads(ctx.exception.read().decode("utf-8"))
+                self.assertEqual(status, 409)
+                assert isinstance(payload, dict)
                 self.assertEqual(payload["sqlstate"], "23P01")
-        finally:
-            servidor.shutdown()
-            servidor.server_close()
-            thread.join(timeout=2)
+
+    def test_rotas_leitura_e_status_com_mock(self) -> None:
+        @contextmanager
+        def fake_conectar(_dsn: str | None = None) -> Iterator[Any]:
+            yield MagicMock()
+
+        with self._servidor_web() as base_url:
+            with patch("app.web.consultar_status_conexao", return_value={"role": "app_reservas"}):
+                status, payload = _requisicao_json(f"{base_url}/api/status")
+                self.assertEqual(status, 200)
+                self.assertEqual(payload, {"role": "app_reservas"})
+
+            with patch(
+                "app.web.consultar_status_conexao",
+                side_effect=db.ErroBancoDados("Falha de conexão", sqlstate="08006"),
+            ):
+                status, payload = _requisicao_json(f"{base_url}/api/status")
+                self.assertEqual(status, 500)
+                assert isinstance(payload, dict)
+                self.assertEqual(payload["sqlstate"], "08006")
+
+            with patch("app.web.consultar_status_conexao", side_effect=RuntimeError("boom")):
+                status, _ = _requisicao_json(f"{base_url}/api/status")
+                self.assertEqual(status, 500)
+
+            with patch("app.web.conectar_banco", fake_conectar), patch(
+                "app.web.consultar_agenda_dia",
+                return_value=[{"reserva_id": 1, "sala_codigo": "A-101"}],
+            ) as mock_agenda:
+                status, payload = _requisicao_json(
+                    f"{base_url}/api/agenda?sala_codigo=A-101&data=2026-12-23"
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(payload, [{"reserva_id": 1, "sala_codigo": "A-101"}])
+                mock_agenda.assert_called_once()
+
+            status, _ = _requisicao_json(f"{base_url}/api/agenda?sala_id=1")
+            self.assertEqual(status, 400)
+
+            with patch("app.web.conectar_banco", fake_conectar), patch(
+                "app.web.consultar_ocupacao_mensal",
+                return_value=[{"taxa_ocupacao": Decimal("5.25")}],
+            ):
+                status, payload = _requisicao_json(
+                    f"{base_url}/api/ocupacao?sala_id=1&mes=2026-12"
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(payload, [{"taxa_ocupacao": 5.25}])
+
+            status, _ = _requisicao_json(f"{base_url}/api/ocupacao?sala_id=1")
+            self.assertEqual(status, 400)
+
+    def test_post_payloads_invalidos_nao_abrem_banco_e_preservam_none(self) -> None:
+        @contextmanager
+        def fake_conectar(_dsn: str | None = None) -> Iterator[Any]:
+            yield MagicMock()
+
+        with self._servidor_web() as base_url:
+            with patch("app.web.conectar_banco") as mock_conectar:
+                # bool em campo inteiro -> 400 sem abrir conexão
+                status, _ = _requisicao_json(
+                    f"{base_url}/api/reservas",
+                    method="POST",
+                    body={
+                        "usuario_id": True,
+                        "sala_id": 1,
+                        "inicio": "2026-12-20 14:00-03",
+                        "fim": "2026-12-20 16:00-03",
+                        "qtd_participantes": 5,
+                        "finalidade": "Teste bool",
+                    },
+                )
+                self.assertEqual(status, 400)
+                mock_conectar.assert_not_called()
+
+                # campo obrigatório ausente -> 400 sem abrir conexão
+                status, _ = _requisicao_json(
+                    f"{base_url}/api/reservas",
+                    method="POST",
+                    body={"usuario_id": 1},
+                )
+                self.assertEqual(status, 400)
+                mock_conectar.assert_not_called()
+
+                # bool em cancelar -> 400 sem abrir conexão
+                status, _ = _requisicao_json(
+                    f"{base_url}/api/reservas/cancelar",
+                    method="POST",
+                    body={"reserva_id": False, "usuario_id": 1},
+                )
+                self.assertEqual(status, 400)
+                mock_conectar.assert_not_called()
+
+            # finalidade: null deve preservar None (não virar "None") e ser rejeitado pelo banco (22023)
+            with patch("app.web.conectar_banco", fake_conectar), patch(
+                "app.web.criar_reserva",
+                side_effect=db.ErroBancoDados("Parâmetro inválido", sqlstate="22023"),
+            ) as mock_criar:
+                status, _ = _requisicao_json(
+                    f"{base_url}/api/reservas",
+                    method="POST",
+                    body={
+                        "usuario_id": 1,
+                        "sala_id": 1,
+                        "inicio": "2026-12-20 14:00-03",
+                        "fim": "2026-12-20 16:00-03",
+                        "qtd_participantes": 5,
+                        "finalidade": None,
+                    },
+                )
+                self.assertEqual(status, 400)
+                self.assertIsNone(mock_criar.call_args.kwargs["finalidade"])
+
+            # cancelar com usuario_id="" ou null passa None para cancelar_reserva
+            with patch("app.web.conectar_banco", fake_conectar), patch(
+                "app.web.cancelar_reserva",
+                return_value={"id": 1, "status": "CANCELADA"},
+            ) as mock_cancelar:
+                status, payload = _requisicao_json(
+                    f"{base_url}/api/reservas/cancelar",
+                    method="POST",
+                    body={"reserva_id": 1, "usuario_id": ""},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(payload, {"id": 1, "status": "CANCELADA"})
+                self.assertIsNone(mock_cancelar.call_args.kwargs["usuario_id"])
+
+                status, _ = _requisicao_json(
+                    f"{base_url}/api/reservas/cancelar",
+                    method="POST",
+                    body={"reserva_id": 1, "usuario_id": None},
+                )
+                self.assertEqual(status, 200)
+                self.assertIsNone(mock_cancelar.call_args_list[-1].kwargs["usuario_id"])
 
 
 @unittest.skipUnless(
@@ -230,6 +450,7 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
 
     dsn: str
     usuario_id: int
+    usuario_conflito_id: int
     sala_id: int
     sala_codigo: str
 
@@ -237,8 +458,17 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.dsn = os.environ["TEST_APP_DATABASE_URL"]
         cls.usuario_id = int(os.environ.get("TEST_USUARIO_ID", "1"))
+        cls.usuario_conflito_id = int(os.environ.get("TEST_USUARIO_CONFLITO_ID", "2"))
         cls.sala_id = int(os.environ.get("TEST_SALA_ID", "1"))
-        cls.sala_codigo = os.environ.get("TEST_SALA_CODIGO", "LAB-101")
+        cls.sala_codigo = os.environ.get("TEST_SALA_CODIGO", "A-101")
+
+    def _cancelar_se_ativa(self, reserva_id: int) -> None:
+        try:
+            with db.conectar_banco(self.dsn) as conn:
+                db.cancelar_reserva(conn, reserva_id=reserva_id, usuario_id=self.usuario_id)
+        except db.ErroBancoDados as err:
+            if err.sqlstate not in {"55000", "P0002"}:
+                raise
 
     def _run_cli(self, argv: list[str]) -> tuple[int, str, str]:
         stdout = io.StringIO()
@@ -270,13 +500,15 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
         criada = json.loads(out)
         self.assertEqual(criada["status"], "ATIVA")
         reserva_id = int(criada["id"])
+        self.addCleanup(self._cancelar_se_ativa, reserva_id)
 
         # 2. Repasse de erro real de conflito (23P01 - ex_reserva_sem_conflito)
+        # Usa outro usuário ativo (< 3 reservas futuras no seed) para não bater no limite antes da constraint GiST
         code, _, err = self._run_cli(
             [
                 "criar",
                 "--usuario-id",
-                str(self.usuario_id),
+                str(self.usuario_conflito_id),
                 "--sala-id",
                 str(self.sala_id),
                 "--inicio",
@@ -384,26 +616,22 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                 self.assertEqual(resp.status, 201)
                 criada = json.loads(resp.read().decode("utf-8"))
                 reserva_id = int(criada["id"])
+                self.addCleanup(self._cancelar_se_ativa, reserva_id)
 
             # Conflito real retorna HTTP 409 com SQLSTATE 23P01
-            req_conflito = urllib.request.Request(
+            status, payload = _requisicao_json(
                 f"{base_url}/api/reservas",
-                data=json.dumps(
-                    {
-                        "usuario_id": self.usuario_id,
-                        "sala_id": self.sala_id,
-                        "inicio": "2026-12-24 10:00-03",
-                        "fim": "2026-12-24 12:00-03",
-                        "qtd_participantes": 4,
-                        "finalidade": "Conflito Web",
-                    }
-                ).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
                 method="POST",
+                body={
+                    "usuario_id": self.usuario_conflito_id,
+                    "sala_id": self.sala_id,
+                    "inicio": "2026-12-24 10:00-03",
+                    "fim": "2026-12-24 12:00-03",
+                    "qtd_participantes": 4,
+                    "finalidade": "Conflito Web",
+                },
             )
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(req_conflito)
-            self.assertEqual(ctx.exception.code, 409)
+            self.assertEqual(status, 409, msg=payload)
 
             # Agenda via GET
             with urllib.request.urlopen(

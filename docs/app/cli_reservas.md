@@ -50,7 +50,7 @@ A camada [`app/db.py`](../../app/db.py) lê o arquivo `.env` via `python-dotenv`
 2. `APP_DATABASE_URL` no `.env` / ambiente;
 3. `DATABASE_URL` no `.env` / ambiente.
 
-Exemplo recomendado no `.env` para conectar como `app_reservas`:
+O `.env.example` já traz o modelo de `APP_DATABASE_URL` para conectar como `app_reservas`:
 
 ```dotenv
 APP_DATABASE_URL=postgresql://app_reservas:app_reservas_dev@localhost:5432/trabalho_db
@@ -60,9 +60,10 @@ APP_DATABASE_URL=postgresql://app_reservas:app_reservas_dev@localhost:5432/traba
 
 ## 3. Demonstração das Quatro Operações (Dados de Exemplo)
 
-Supondo o banco preparado com o schema, triggers, functions (#6), views (#7), `taxa_ocupacao` (#9), role `app_reservas` (#11) e os dados de exemplo:
-- Usuário `id = 1` (`Ana Silva`, `ALUNO`)
-- Sala `id = 1` (`codigo = 'LAB-101'`, capacidade `30`)
+Supondo o banco preparado com o schema, triggers, functions (#6), views (#7), `taxa_ocupacao` (#9), role `app_reservas` (#11) e os dados de `db/seed.sql`:
+- Usuário `id = 1` (`Lucas Almeida`, `ALUNO`)
+- Sala `id = 1` (`codigo = 'A-101'`, `Sala de Aula A-101`, `Bloco A`, capacidade `40`)
+- *(Observação: no `db/seed.sql`, `LAB-101` corresponde a `sala_id = 9` — `Laboratório de Banco de Dados`, `Bloco C`, capacidade `30`.)*
 
 ### 3.1. Criar reserva (`criar`)
 
@@ -96,7 +97,7 @@ Saída esperada:
 Aceita `--sala-id <int>` ou `--sala-codigo <str>`, sempre com `--data YYYY-MM-DD`:
 
 ```powershell
-python -m app agenda --sala-codigo LAB-101 --data 2026-12-23
+python -m app agenda --sala-codigo A-101 --data 2026-12-23
 ```
 
 Saída esperada:
@@ -105,13 +106,13 @@ Saída esperada:
 [1]
   reserva_id: 3
   sala_id: 1
-  sala_codigo: LAB-101
-  sala_nome: Laboratorio de Redes
+  sala_codigo: A-101
+  sala_nome: Sala de Aula A-101
   bloco: Bloco A
-  capacidade: 30
-  tipo_sala: Laboratorio
+  capacidade: 40
+  tipo_sala: Sala de Aula
   usuario_id: 1
-  usuario_nome: Ana Silva
+  usuario_nome: Lucas Almeida
   data_local: 2026-12-23
   inicio_local: 2026-12-23T14:00:00
   fim_local: 2026-12-23T16:00:00
@@ -168,13 +169,13 @@ Qualquer violação de regra é tratada no SGBD e exibida diretamente pela CLI c
 
 - **Conflito de horário (`23P01` / `ex_reserva_sem_conflito`):**
   ```text
-  Erro: [SQLSTATE 23P01] Conflito de horário: a sala "LAB-101" (id=1) já possui uma reserva ativa conflitante com o período [...).
+  Erro: [SQLSTATE 23P01] Conflito de horário: a sala "A-101" (id=1) já possui uma reserva ativa conflitante com o período [...).
   Constraint: ex_reserva_sem_conflito
   Dica: Escolha outro horário ou outra sala disponível.
   ```
 - **Excesso de capacidade (`23514`):**
   ```text
-  Erro: [SQLSTATE 23514] Regra de capacidade violada: a reserva solicita 9999 participante(s), mas a sala "LAB-101" (...) suporta no máximo 30.
+  Erro: [SQLSTATE 23514] Regra de capacidade violada: a reserva solicita 9999 participante(s), mas a sala "A-101" (...) suporta no máximo 40.
   Dica: Reduza qtd_participantes ou selecione uma sala com capacidade suficiente.
   ```
 - **Cancelamento de reserva inexistente (`P0002`) ou já cancelada (`55000`):**
@@ -196,6 +197,6 @@ Qualquer violação de regra é tratada no SGBD e exibida diretamente pela CLI c
   $env:TEST_APP_DATABASE_URL = "postgresql://app_reservas:app_reservas_dev@localhost:5432/trabalho_db"
   $env:TEST_USUARIO_ID = "1"
   $env:TEST_SALA_ID = "1"
-  $env:TEST_SALA_CODIGO = "LAB-101"
+  $env:TEST_SALA_CODIGO = "A-101"
   .\.venv\Scripts\python.exe -m unittest discover -s tests -v
   ```

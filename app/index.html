@@ -792,7 +792,7 @@
               body: JSON.stringify({ reserva_id: reservaId, usuario_id: usuarioId }),
             });
             mostrarFeedback("ok", `Reserva #${res.id} cancelada com sucesso (status: ${res.status}).`);
-            document.getElementById("formAgenda").requestSubmit();
+            await carregarAgenda({ atualizarFeedback: false });
           } catch (err) {
             mostrarFeedback("err", err.message);
           }
@@ -800,9 +800,8 @@
       });
     }
 
-    document.getElementById("formAgenda").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
+    async function carregarAgenda({ atualizarFeedback = true } = {}) {
+      const fd = new FormData(document.getElementById("formAgenda"));
       const tipo = fd.get("filtro_tipo");
       const valor = String(fd.get("filtro_valor")).trim();
       const data = fd.get("data");
@@ -812,10 +811,19 @@
       try {
         const rows = await requestJson(`/api/agenda?${params.toString()}`);
         renderAgenda(rows);
-        mostrarFeedback("ok", `Agenda consultada (${rows.length} registro(s) encontrado(s)).`);
+        if (atualizarFeedback) {
+          mostrarFeedback("ok", `Agenda consultada (${rows.length} registro(s) encontrado(s)).`);
+        }
       } catch (err) {
-        mostrarFeedback("err", err.message);
+        if (atualizarFeedback) {
+          mostrarFeedback("err", err.message);
+        }
       }
+    }
+
+    document.getElementById("formAgenda").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await carregarAgenda({ atualizarFeedback: true });
     });
 
     document.getElementById("formCriar").addEventListener("submit", async (e) => {
@@ -836,7 +844,7 @@
           body: JSON.stringify(payload),
         });
         mostrarFeedback("ok", `Reserva #${res.id} criada com sucesso (status: ${res.status}).`);
-        document.getElementById("formAgenda").requestSubmit();
+        await carregarAgenda({ atualizarFeedback: false });
       } catch (err) {
         mostrarFeedback("err", err.message);
       }
@@ -857,7 +865,7 @@
           body: JSON.stringify(payload),
         });
         mostrarFeedback("ok", `Reserva #${res.id} cancelada com sucesso (status: ${res.status}).`);
-        document.getElementById("formAgenda").requestSubmit();
+        await carregarAgenda({ atualizarFeedback: false });
       } catch (err) {
         mostrarFeedback("err", err.message);
       }

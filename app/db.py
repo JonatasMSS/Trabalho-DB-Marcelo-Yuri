@@ -13,6 +13,7 @@ import os
 import sys
 from contextlib import contextmanager
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, Iterator
 
 import psycopg
@@ -118,6 +119,19 @@ class ErroBancoDados(RuntimeError):
         self.hint = hint
 
 
+def serializar_para_json(valor: Any) -> Any:
+    """Converte tipos Python/PostgreSQL (datetime, date, Decimal) para JSON válido."""
+    if isinstance(valor, (datetime, date)):
+        return valor.isoformat()
+    if isinstance(valor, Decimal):
+        return float(valor)
+    if isinstance(valor, dict):
+        return {k: serializar_para_json(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [serializar_para_json(item) for item in valor]
+    return valor
+
+
 def obter_database_url(dsn: str | None = None) -> str:
     """Resolve a URL de conexão priorizando argumento explícito, APP_DATABASE_URL e DATABASE_URL.
 
@@ -130,7 +144,8 @@ def obter_database_url(dsn: str | None = None) -> str:
     Raises:
         ConfiguracaoBancoError: Se nenhuma URL de conexão estiver definida.
     """
-    load_dotenv()
+    if not (dsn and dsn.strip()):
+        load_dotenv()
     url = dsn or os.getenv("APP_DATABASE_URL") or os.getenv("DATABASE_URL")
     if not url or not url.strip():
         raise ConfiguracaoBancoError(
@@ -175,6 +190,46 @@ def formatar_erro_postgres(err: psycopg.Error) -> ErroBancoDados:
     )
 
 
+def _abrir_conexao(dsn: str | None = None) -> psycopg.Connection[dict[str, Any]]:
+    """Abre a conexão crua com ``autocommit=True`` e ``dict_row``."""
+    url = obter_database_url(dsn)
+    try:
+        # autocommit=True evita que o SELECT inicial abra transação externa,
+        # garantindo que `with conn.transaction():` faça COMMIT real ao concluir.
+        return psycopg.connect(url, autocommit=True, row_factory=dict_row)
+    except psycopg.Error as err:
+        raise formatar_erro_postgres(err) from err
+
+
+def obter_role_atual(conn: psycopg.Connection[dict[str, Any]]) -> str | None:
+    """Consulta a role efetiva (``current_user``) no PostgreSQL."""
+    try:
+        row = conn.execute("SELECT current_user AS role_atual;").fetchone()
+    except psycopg.Error as err:
+        logger.debug("Erro ao consultar current_user", exc_info=err)
+        raise formatar_erro_postgres(err) from err
+    return row["role_atual"] if row else None
+
+
+def _avisar_se_role_divergente(role_atual: str | None) -> None:
+    if role_atual != "app_reservas":
+        print(
+            f"Aviso: conectado como role '{role_atual}', esperado 'app_reservas'.",
+            file=sys.stderr,
+        )
+
+
+def consultar_status_conexao(dsn: str | None = None) -> dict[str, Any]:
+    """Abre uma conexão única para consultar ``current_user`` sem consulta duplicada."""
+    conn = _abrir_conexao(dsn)
+    try:
+        role_atual = obter_role_atual(conn)
+        _avisar_se_role_divergente(role_atual)
+        return {"role": role_atual}
+    finally:
+        conn.close()
+
+
 @contextmanager
 def conectar_banco(dsn: str | None = None) -> Iterator[psycopg.Connection[dict[str, Any]]]:
     """Abre conexão com o PostgreSQL utilizando ``dict_row`` e verifica a role ativa.
@@ -189,22 +244,10 @@ def conectar_banco(dsn: str | None = None) -> Iterator[psycopg.Connection[dict[s
         ConfiguracaoBancoError: Se a URL de conexão não estiver configurada.
         ErroBancoDados: Em falhas de conexão ou autenticação no PostgreSQL.
     """
-    url = obter_database_url(dsn)
+    conn = _abrir_conexao(dsn)
     try:
-        # autocommit=True evita que o SELECT inicial abra transação externa,
-        # garantindo que `with conn.transaction():` faça COMMIT real ao concluir.
-        conn = psycopg.connect(url, autocommit=True, row_factory=dict_row)
-    except psycopg.Error as err:
-        raise formatar_erro_postgres(err) from err
-
-    try:
-        row = conn.execute("SELECT current_user AS role_atual;").fetchone()
-        role_atual = row["role_atual"] if row else None
-        if role_atual != "app_reservas":
-            print(
-                f"Aviso: conectado como role '{role_atual}', esperado 'app_reservas'.",
-                file=sys.stderr,
-            )
+        role_atual = obter_role_atual(conn)
+        _avisar_se_role_divergente(role_atual)
         yield conn
     finally:
         conn.close()
@@ -269,10 +312,10 @@ def criar_reserva(
     *,
     usuario_id: int,
     sala_id: int,
-    inicio: str,
-    fim: str,
+    inicio: str | None,
+    fim: str | None,
     qtd_participantes: int,
-    finalidade: str,
+    finalidade: str | None,
 ) -> dict[str, Any]:
     """Cria uma reserva chamando ``criar_reserva(...)`` sem validações de regra no cliente.
 

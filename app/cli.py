@@ -5,8 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date, datetime
-from decimal import Decimal
 from typing import Any, Sequence
 
 from app.db import (
@@ -17,32 +15,15 @@ from app.db import (
     consultar_agenda_dia,
     consultar_ocupacao_mensal,
     criar_reserva,
+    serializar_para_json,
 )
 from app.web import iniciar_servidor_web
-
-
-def _serializar_valor(valor: Any) -> Any:
-    """Converte tipos PostgreSQL/Python (datetime, date, Decimal) para exibição e JSON."""
-    if isinstance(valor, (datetime, date)):
-        return valor.isoformat()
-    if isinstance(valor, Decimal):
-        return float(valor)
-    return valor
-
-
-def _serializar_registro(registro: dict[str, Any]) -> dict[str, Any]:
-    """Serializa todos os campos de um registro retornado pelo PostgreSQL."""
-    return {chave: _serializar_valor(valor) for chave, valor in registro.items()}
 
 
 def _imprimir_saida(dados: Any, *, como_json: bool, titulo: str) -> None:
     """Exibe resultados em JSON ou formato tabular simples."""
     if como_json:
-        if isinstance(dados, list):
-            payload = [_serializar_registro(item) for item in dados]
-        else:
-            payload = _serializar_registro(dados)
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(json.dumps(serializar_para_json(dados), ensure_ascii=False, indent=2))
         return
 
     print(f"=== {titulo} ===")
@@ -53,11 +34,11 @@ def _imprimir_saida(dados: Any, *, como_json: bool, titulo: str) -> None:
         for idx, item in enumerate(dados, start=1):
             print(f"[{idx}]")
             for chave, valor in item.items():
-                print(f"  {chave}: {_serializar_valor(valor)}")
+                print(f"  {chave}: {serializar_para_json(valor)}")
         return
 
     for chave, valor in dados.items():
-        print(f"  {chave}: {_serializar_valor(valor)}")
+        print(f"  {chave}: {serializar_para_json(valor)}")
 
 
 def construir_parser() -> argparse.ArgumentParser:
