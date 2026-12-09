@@ -6,10 +6,10 @@
 --   Schema criado via `db/curupira_schema.sql` (com `btree_gist`).
 --
 -- Execução via Docker (PowerShell):
---   Get-Content db/test_reserva_conflito.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1
+--   Get-Content tests/test_reserva_conflito.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1
 --
 -- Execução via Docker (Bash):
---   docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1 < db/test_reserva_conflito.sql
+--   docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1 < tests/test_reserva_conflito.sql
 --
 -- Tudo roda dentro de uma transação com ROLLBACK ao final para não sujar o banco.
 -- ============================================================================

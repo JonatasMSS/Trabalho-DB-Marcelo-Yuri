@@ -6,10 +6,10 @@
 --   2. Views criadas via `db/views_reserva.sql`
 --
 -- Execução via Docker (PowerShell):
---   Get-Content db/test_views_reserva.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+--   Get-Content tests/test_views_reserva.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 --
 -- Execução via Docker (Bash):
---   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_views_reserva.sql
+--   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_views_reserva.sql
 --
 -- O roteiro roda dentro de uma transação com ROLLBACK ao final para não
 -- sujar o banco com registros fictícios. Para inspecionar os dados depois,

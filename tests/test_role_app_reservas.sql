@@ -9,7 +9,7 @@
 --   3. `db/role_app_reservas.sql` aplicado por role administrativa (`postgres`)
 --
 -- Execução via Docker (PowerShell):
---   Get-Content db/test_role_app_reservas.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+--   Get-Content tests/test_role_app_reservas.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 --
 -- Roda integralmente dentro de BEGIN ... ROLLBACK para não deixar dados de
 -- teste no banco.

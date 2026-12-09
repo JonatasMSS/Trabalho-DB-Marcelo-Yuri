@@ -2,7 +2,7 @@
 
 **Projeto:** Sistema de Reserva de Salas e Laboratórios (Curupira)  
 **Schema analisado:** [`db/curupira_schema.sql`](../db/curupira_schema.sql)  
-**Artefatos de referência (branch `docs/modeling-DER`):** `docs/DER/DER_Conceitual.png`, `docs/DER/DER_Logico.png` e `docs/DER/DER_norm.md`
+**Artefatos de referência:** [`docs/DER/DER_conceitual.pdf`](DER/DER_conceitual.pdf), [`docs/DER/DER_Logico.png`](DER/DER_Logico.png) e [`docs/DER/DER_norm.md`](DER/DER_norm.md)
 
 ---
 
@@ -70,52 +70,48 @@ Todas as 5 FKs utilizam `ON UPDATE CASCADE` (garantindo propagação consistente
 
 ## 3. Conferência de Correspondência com o DER
 
-A comparação abaixo verifica o alinhamento entre o DDL físico ([`db/curupira_schema.sql`](../db/curupira_schema.sql)) e os diagramas da branch `docs/modeling-DER` (`DER_Conceitual.png`, `DER_Logico.png` e `DER_norm.md`).
+A comparação abaixo verifica o alinhamento entre o DDL físico ([`db/curupira_schema.sql`](../db/curupira_schema.sql)) e os diagramas atuais em `docs/DER/` ([`DER_conceitual.pdf`](DER/DER_conceitual.pdf), [`DER_Logico.png`](DER/DER_Logico.png) e [`DER_norm.md`](DER/DER_norm.md)).
 
 ### 3.1. Tabelas, Colunas, Tipos e Chaves
 
-| Tabela | `DER_Conceitual.png` | `DER_Logico.png` | `db/curupira_schema.sql` | Situação |
+| Tabela | `DER_conceitual.pdf` | `DER_Logico.png` | `db/curupira_schema.sql` | Situação |
 | :--- | :--- | :--- | :--- | :--- |
-| **`usuario`** | `ID`, `idVinculo`, `nome`, `email`, `perfil`, `ativo`, `criado_em` | `id` (PK, `int`), `idVinculo` (`varchar(20)`, `NN`, unique), `nome` (`varchar(120)`, `NN`), `email` (`varchar(150)`, `NN`, unique), `perfil` (`perfil_usuario_enum`, `NN`), `ativo` (`boolean`, `NN`), `criado_em` (`timestamptz`, `NN`) | `id` (`SERIAL PK`), `idVinculo` (`VARCHAR(20) UNIQUE`, **anulável**), `nome` (`VARCHAR(120) NOT NULL`), `email` (`email_institucional NOT NULL UNIQUE`), `perfil` (`perfil_usuario_enum NOT NULL`), `ativo` (`BOOLEAN NOT NULL`), `criado_em` (`TIMESTAMPTZ NOT NULL`) | **Divergência em `idVinculo`** (ver seção 3.3) |
+| **`usuario`** | `id(pk)`, `idVinculo`, `nome`, `email`, `perfil`, `ativo`, `criado_em` | `id` (PK, `int`), **`matricula`** (`varchar(20)`, unique, **anulável**), `nome` (`varchar(120)`, `NN`), `email` (`varchar(150)`, `NN`, unique), `perfil` (`perfil_usuario_enum`, `NN`), `ativo` (`boolean`, `NN`), `criado_em` (`timestamptz`, `NN`) | `id` (`SERIAL PK`), **`idVinculo`** (`VARCHAR(20) UNIQUE`, **anulável** + `CHECK` obrigatório para `ALUNO`), `nome` (`VARCHAR(120) NOT NULL`), `email` (`email_institucional NOT NULL UNIQUE`), `perfil` (`perfil_usuario_enum NOT NULL`), `ativo` (`BOOLEAN NOT NULL`), `criado_em` (`TIMESTAMPTZ NOT NULL`) | **Divergência de nomenclatura (`matricula` vs. `idVinculo`)** *(ver seção 3.3)* |
 | **`tipo_sala`** | `id`, `nome`, `descricao`, `duracao_maxima_horas` | `id` (PK, `int`), `nome` (`varchar(60)`, `NN`, unique), `descricao` (`text`), `duracao_maxima_horas` (`int`, `NN`) | `id` (`SERIAL PK`), `nome` (`VARCHAR(60) NOT NULL UNIQUE`), `descricao` (`TEXT`), `duracao_maxima_horas` (`INT NOT NULL DEFAULT 4`) | **Conforme** *(conceitual omite `(PK)` em `id`)* |
 | **`sala`** | `id(PK)`, `codigo`, `nome`, `bloco`, `capacidade`, `ativa` | `id` (PK, `int`), `codigo` (`varchar(20)`, `NN`, unique), `nome` (`varchar(100)`, `NN`), `bloco` (`varchar(50)`, `NN`), `capacidade` (`int`, `NN`), `tipo_sala_id` (FK, `int`, `NN`), `ativa` (`boolean`, `NN`) | `id` (`SERIAL PK`), `codigo` (`VARCHAR(20) NOT NULL UNIQUE`), `nome` (`VARCHAR(100) NOT NULL`), `bloco` (`VARCHAR(50) NOT NULL`), `capacidade` (`INT NOT NULL`), `tipo_sala_id` (`INT NOT NULL` FK), `ativa` (`BOOLEAN NOT NULL DEFAULT TRUE`) | **Conforme** |
 | **`recurso`** | `id(PK)`, `nome`, `categoria`, `descricao` | `id` (PK, `int`), `nome` (`varchar(80)`, `NN`, unique), `categoria` (`varchar(50)`, `NN`), `descricao` (`text`) | `id` (`SERIAL PK`), `nome` (`VARCHAR(80) NOT NULL UNIQUE`), `categoria` (`VARCHAR(50) NOT NULL`), `descricao` (`TEXT`) | **Conforme** |
-| **`sala_recurso`** | Relacionamento `Contém` `(0,n):(0,n)` entre `Sala` e `Recurso` | `sala_id` (PK+FK, `int`), `recurso_id` (PK+FK, `int`), `quantidade` (`int`, `NN`), `observacao` (`varchar(200)`) | `sala_id` (`INT NOT NULL` FK), `recurso_id` (`INT NOT NULL` FK), `quantidade` (`INT NOT NULL DEFAULT 1`), `observacao` (`VARCHAR(200)`), `PRIMARY KEY (sala_id, recurso_id)` | **Parcial no Conceitual** *(ver seção 3.3)* |
+| **`sala_recurso`** | Relacionamento `Contém` `(0,n):(0,n)` com atributos `quantidade` e `observacao` | `sala_id` (PK+FK, `int`), `recurso_id` (PK+FK, `int`), `quantidade` (`int`, `NN`), `observacao` (`varchar(200)`) | `sala_id` (`INT NOT NULL` FK), `recurso_id` (`INT NOT NULL` FK), `quantidade` (`INT NOT NULL DEFAULT 1`), `observacao` (`VARCHAR(200)`), `PRIMARY KEY (sala_id, recurso_id)` | **Conforme** |
 | **`reserva`** | `id(PK)`, `periodo`, `qtd_participantes`, `finalidade`, `status`, `criado_em`, `atualizado_em` | `id` (PK, `int`), `usuario_id` (FK, `int`, `NN`), `sala_id` (FK, `int`, `NN`), `periodo` (`tstzrange`, `NN`), `qtd_participantes` (`int`, `NN`), `finalidade` (`varchar(200)`, `NN`), `status` (`status_reserva_enum`, `NN`), `criado_em` (`timestamptz`, `NN`), `atualizado_em` (`timestamptz`, `NN`) | Mesmas colunas, tipos e `NOT NULL`; inclui `CHECK`s e `EXCLUDE USING gist` | **Conforme** |
-| **`log_reserva`** | `id(PK)`, `operacao`, `status_anterior`, `status_novo`, `dados_snapshot`, `usuario_banco`, `data_hora` | `id` (PK, `bigint`), `reserva_id` (`int`, `NN`, **sem FK**), `operacao` (`operacao_log_enum`, `NN`), `status_anterior` (`status_reserva_enum`), `status_novo` (`status_reserva_enum`), `dados_snapshot` (`jsonb`), `usuario_banco` (`name`, `NN`), `data_hora` (`timestamptz`, `NN`) | `id` (`BIGSERIAL PK`), `reserva_id` (`INT NOT NULL`, **sem FK**), demais colunas idênticas | **Divergência entre Conceitual e Lógico/SQL** *(ver seção 3.3)* |
+| **`log_reserva`** | `id(PK)`, `operacao`, `status_anterior`, `status_novo`, `dados_snapshot`, `usuario_banco`, `data_hora` | `id` (PK, `bigint`), `reserva_id` (**FK**, `int`, `NN`), `operacao` (`operacao_log_enum`, `NN`), `status_anterior` (`status_reserva_enum`), `status_novo` (`status_reserva_enum`), `dados_snapshot` (`jsonb`), `usuario_banco` (`name`, `NN`), `data_hora` (`timestamptz`, `NN`) | `id` (`BIGSERIAL PK`), `reserva_id` (`INT NOT NULL`, **sem FK física**), demais colunas idênticas | **Divergência intencional no DDL físico** *(ver seções 2.6 e 3.3)* |
 
 ---
 
 ### 3.2. Relacionamentos e Cardinalidades
 
-| Relacionamento no `DER_Conceitual.png` | Cardinalidade Conceitual | Ligação no `DER_Logico.png` | Implementação em `curupira_schema.sql` | Situação |
+| Relacionamento no `DER_conceitual.pdf` | Cardinalidade Conceitual | Ligação no `DER_Logico.png` | Implementação em `curupira_schema.sql` | Situação |
 | :--- | :--- | :--- | :--- | :--- |
 | `USUARIO` — `realiza` — `Reserva` | `USUARIO (0, n)` ↔ `(1, 1) Reserva` | `usuario.id` (`1`) → `reserva.usuario_id` (`N`) | `reserva.usuario_id INT NOT NULL` + `fk_reserva_usuario` (`ON DELETE RESTRICT`) | **Conforme** (`NOT NULL` garante `(1,1)` na reserva) |
 | `Sala` — `aloca` — `Reserva` | `Sala (0, n)` ↔ `(1, 1) Reserva` | `sala.id` (`1`) → `reserva.sala_id` (`N`) | `reserva.sala_id INT NOT NULL` + `fk_reserva_sala` (`ON DELETE RESTRICT`) | **Conforme** (`NOT NULL` garante `(1,1)` na reserva) |
 | `Sala` — `classifica` — `Tipo_sala` | `Sala (1, 1)` ↔ `(0, n) Tipo_sala` | `tipo_sala.id` (`1`) → `sala.tipo_sala_id` (`N`) | `sala.tipo_sala_id INT NOT NULL` + `fk_sala_tipo_sala` (`ON DELETE RESTRICT`) | **Conforme** (`NOT NULL` garante `(1,1)` na sala) |
-| `Sala` — `Contém` — `Recurso` | `Sala (0, n)` ↔ `(0, n) Recurso` | Tabela associativa `sala_recurso` (`1:N` de `sala` e `1:N` de `recurso`) | `sala_recurso` com PK `(sala_id, recurso_id)`, `fk_sr_sala` (`CASCADE`) e `fk_sr_recurso` (`RESTRICT`) | **Conforme** (decomposição padrão N:N) |
-| `Reserva` — `gera` — `Log_reserva` | `Reserva (1, 1)` ↔ `(1, n) Log_reserva` | `log_reserva` isolada (**sem linha de relacionamento** e sem ícone FK em `reserva_id`) | `log_reserva.reserva_id INT NOT NULL` (**sem FK**) | **Divergência intencional** (Conceitual vs. Lógico/SQL) |
+| `Sala` — `Contém` — `Recurso` | `Sala (0, n)` ↔ `(0, n) Recurso` (`quantidade`, `observacao`) | Tabela associativa `sala_recurso` (`1:N` de `sala` e `1:N` de `recurso`) | `sala_recurso` com PK `(sala_id, recurso_id)`, `fk_sr_sala` (`CASCADE`) e `fk_sr_recurso` (`RESTRICT`) | **Conforme** (decomposição padrão N:N) |
+| `Reserva` — `gera` — `Log_reserva` | `Reserva (1, 1)` ↔ `(1, n) Log_reserva` | `reserva.id` (`1`) → `log_reserva.reserva_id` (`N`, ícone FK) | `log_reserva.reserva_id INT NOT NULL` (**sem `FOREIGN KEY` física**) | **Divergência intencional** *(auditoria imutável — ver seções 2.6 e 3.3)* |
 
 ---
 
 ### 3.3. Divergências e Observações Encontradas na Conferência
 
-1. **`usuario.idVinculo` marcado como `NN` no `DER_Logico.png`, mas anulável no `curupira_schema.sql`:**
-   * **O que foi observado:** No `DER_Logico.png`, `idVinculo` aparece como `varchar(20) NN`. Já no `curupira_schema.sql`, a coluna foi definida como `idVinculo VARCHAR(20) UNIQUE` (sem `NOT NULL`) acompanhada da constraint `ck_usuario_matricula_por_perfil`, que exige `idVinculo IS NOT NULL` apenas quando `perfil = 'ALUNO'`, permitindo `NULL` para `PROFESSOR`, `TECNICO` e `ADMIN`.
-   * **Ação recomendada:** Atualizar o `DER_Logico.png` removendo o marcador `NN` de `usuario.idVinculo` para refletir fielmente a regra condicional do banco (a implementação SQL está mais coerente com a regra de negócio multiperfil).
+1. **Relacionamento `Reserva — gera — Log_reserva` (FK no `DER_Logico.png` vs. ausência intencional de FK física no `curupira_schema.sql`):**
+   * **O que foi observado:** Tanto o `DER_conceitual.pdf` (losango `gera`) quanto o `DER_Logico.png` (ligação `reserva.id → log_reserva.reserva_id` com ícone de FK) representam a relação lógica entre `reserva` e `log_reserva`. No DDL físico (`db/curupira_schema.sql` e `db/log_reserva_trigger.sql`), porém, `log_reserva.reserva_id` é mantida como `INT NOT NULL` **sem constraint `FOREIGN KEY`** (conforme também resumido em `DER_norm.md`: `— (auditoria)`).
+   * **Decisão arquitetural (mantida intencionalmente sem FK no banco):** Conforme detalhado na seção 2.6, impor uma FK física em `log_reserva.reserva_id` inviabiliza a auditoria completa de `DELETE` via trigger `AFTER DELETE` (`trg_auditar_reserva`): `ON DELETE RESTRICT` impediria qualquer exclusão física de reserva, `ON DELETE CASCADE` destruiria os logs anteriores e ainda falharia ao inserir o log de `'EXCLUSAO'` (pois a linha em `reserva` já foi removida), e `ON DELETE SET NULL` obrigaria a tornar `reserva_id` anulável e perder a chave no evento de exclusão. Manter a referência lógica sem FK física preserva `reserva_id NOT NULL` e a trilha imutável de auditoria (`INSERT`, `UPDATE`, `CANCELAMENTO` e `DELETE`).
 
-2. **Relacionamento `Reserva — gera — Log_reserva` no `DER_Conceitual.png` vs. ausência de FK no `DER_Logico.png` e no SQL:**
-   * **O que foi observado:** O `DER_Conceitual.png` liga `Reserva` a `Log_reserva` pelo losango `gera` (`(1,1)` para `(1,n)`) e não lista `reserva_id` nos atributos de `Log_reserva`. Em contrapartida, o `DER_Logico.png`, o `DER_norm.md` (que indica `— (auditoria)` na coluna de FKs de `log_reserva`) e o `curupira_schema.sql` desacoplam `log_reserva` (mantendo `reserva_id INT NOT NULL` sem `FOREIGN KEY`).
-   * **Avaliação:** O desacoplamento no modelo lógico e no DDL é **tecnicamente correto e intencional** para preservar a imutabilidade dos registros de auditoria (especialmente em operações `DELETE`, nas quais a linha em `reserva` deixa de existir, tornando `(1,1)` insustentável por FK rígida). Recomenda-se documentar essa exceção no modelo conceitual ou ajustar a notação caso o diagrama conceitual exija aderência estrita à independência da tabela de log.
+2. **Nomenclatura de `usuario.matricula` (`DER_Logico.png`) vs. `usuario.idVinculo` (`DER_conceitual.pdf` e `curupira_schema.sql`):**
+   * **O que foi observado:** No `DER_Logico.png`, a coluna aparece nomeada como `matricula` (`varchar(20)`, `UNIQUE` e anulável — já sem `NN`, alinhada à regra multiperfil). Já no `DER_conceitual.pdf`, no `db/curupira_schema.sql`, nas views e no seed, o identificador adotado é `idVinculo` (`VARCHAR(20) UNIQUE`, anulável com obrigatoriedade condicional para `ALUNO` via `ck_usuario_matricula_por_perfil`).
+   * **Avaliação:** Semanticamente referem-se ao mesmo atributo (conforme registrado em `docs/DER/DER_atributos.md`); caso o `DER_Logico.png` seja reexportado no dbdiagram.io, recomenda-se renomear `matricula` para `idVinculo` (e remover a linha de FK física de `log_reserva`) para espelhar 1:1 o DDL.
 
-3. **Atributos do relacionamento `Contém` ausentes no `DER_Conceitual.png`:**
-   * **O que foi observado:** O relacionamento N:N `Sala — Contém — Recurso` no `DER_Conceitual.png` não exibe graficamente os atributos `quantidade` e `observacao`, que só aparecem materializados na tabela associativa `sala_recurso` do `DER_Logico.png`, do `DER_norm.md` e do `curupira_schema.sql`.
-   * **Ação recomendada:** Incluir os atributos `quantidade` e `observacao` ligados ao losango `Contém` no `DER_Conceitual.png` para manter rastreabilidade completa do conceitual para o lógico.
+3. **Detalhes de notação e case de identificadores:**
+   * No `DER_conceitual.pdf`, `Tipo_sala.id` omite o marcador `(PK)` (enquanto `USUARIO`, `Sala`, `Recurso`, `Reserva` e `Log_reserva` exibem `id(pk)`/`id(PK)`).
+   * No `curupira_schema.sql`, o identificador `idVinculo` foi escrito sem aspas duplas; no PostgreSQL, identificadores sem aspas são convertidos para minúsculas (`idvinculo`), embora os diagramas e scripts o referenciem como `idVinculo`.
+   * No `DER_Logico.png`, as colunas `sala_id` e `recurso_id` de `sala_recurso` exibem os ícones de PK e FK sem o rótulo `NN` impresso ao lado (padrão do dbdiagram.io para PKs, equivalente ao `NOT NULL` do SQL).
 
-4. **Detalhes de notação e case de identificadores:**
-   * No `DER_Conceitual.png`, `USUARIO.ID` está em maiúsculas e sem `(PK)` e `Tipo_sala.id` também omite `(PK)` (enquanto `Sala`, `Recurso`, `Reserva` e `Log_reserva` usam `id(PK)`).
-   * No `curupira_schema.sql`, o identificador `idVinculo` foi escrito sem aspas duplas; no PostgreSQL, identificadores sem aspas são convertidos para minúsculas (`idvinculo`), embora os diagramas e a constraint usem `idVinculo`.
-   * No `DER_Logico.png`, as colunas `sala_id` e `recurso_id` de `sala_recurso` exibem os ícones de PK e FK sem o rótulo `NN` impresso ao lado (o que é padrão do dbdiagram.io para PKs e corresponde ao `NOT NULL` do SQL).
-
-5. **Restrições físicas exclusivas do DDL (`curupira_schema.sql`):**
-   * O DDL implementa corretamente `DOMAIN email_institucional` (validação regex sobre `VARCHAR(150)`), `CHECK`s de domínio (`ck_usuario_nome_nao_vazio`, `ck_usuario_matricula_por_perfil`, `ck_tipo_sala_duracao`, `ck_sala_capacidade`, `ck_sala_recurso_qtd`, `ck_reserva_periodo_valido`, `ck_reserva_participantes`) e a constraint temporal `EXCLUDE USING gist (sala_id WITH =, periodo WITH &&) WHERE (status = 'ATIVA')`. Por serem regras e recursos físicos específicos do PostgreSQL, é esperado que não apareçam graficamente nos DERs conceitual/lógico.
+4. **Restrições físicas exclusivas do DDL (`curupira_schema.sql`):**
+   * O DDL implementa `DOMAIN email_institucional` (validação regex sobre `VARCHAR(150)`), `CHECK`s de domínio (`ck_usuario_nome_nao_vazio`, `ck_usuario_matricula_por_perfil`, `ck_tipo_sala_duracao`, `ck_sala_capacidade`, `ck_sala_recurso_qtd`, `ck_reserva_periodo_valido`, `ck_reserva_participantes`) e a constraint temporal `EXCLUDE USING gist (sala_id WITH =, periodo WITH &&) WHERE (status = 'ATIVA')`. Por serem regras físicas específicas do PostgreSQL, é esperado que não apareçam graficamente nos DERs conceitual/lógico.

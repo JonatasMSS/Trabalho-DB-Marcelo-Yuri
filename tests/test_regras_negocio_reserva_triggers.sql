@@ -6,7 +6,7 @@
 --   2. Triggers instaladas via `db/regras_negocio_reserva_triggers.sql`
 --
 -- Execução via Docker (PowerShell / Bash):
---   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_regras_negocio_reserva_triggers.sql
+--   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_regras_negocio_reserva_triggers.sql
 --
 -- O roteiro roda dentro de uma transação com ROLLBACK ao final para não
 -- deixar massa de teste persistida no banco.

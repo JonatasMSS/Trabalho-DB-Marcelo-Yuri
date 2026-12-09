@@ -3,7 +3,7 @@
 **Arquivos relacionados:**
 - Criação dos dois índices adicionais: [`db/indices_desempenho.sql`](../../db/indices_desempenho.sql)
 - Roteiro reproduzível de medição `EXPLAIN (ANALYZE, BUFFERS)`: [`db/benchmark_indices_explain.sql`](../../db/benchmark_indices_explain.sql)
-- Validação automatizada dos índices e planos: [`db/test_indices_desempenho.sql`](../../db/test_indices_desempenho.sql)
+- Validação automatizada dos índices e planos: [`tests/test_indices_desempenho.sql`](../../tests/test_indices_desempenho.sql)
 - Views operacionais alvo: [`db/views_reserva.sql`](../../db/views_reserva.sql) e [`docs/views/views_reserva.md`](../views/views_reserva.md)
 - Seed reproduzível (12.065 reservas): [`db/seed.sql`](../../db/seed.sql) e [`docs/dados/seed_e_amostras.md`](../dados/seed_e_amostras.md)
 
@@ -371,20 +371,20 @@ Como experimento de controle em [`db/benchmark_indices_explain.sql`](../../db/be
 
 ## 7. Como Reproduzir e Validar via Docker
 
-### Comandos (PowerShell — Windows)
+### Comandos (Windows `cmd /c` — preserva UTF-8)
 
 ```powershell
 # 1. (Opcional) Medir ANTES (caso os índices ainda não tenham sido criados)
-Get-Content db/benchmark_indices_explain.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\benchmark_indices_explain.sql"
 
 # 2. Criar os dois índices adicionais + ANALYZE reserva
-Get-Content db/indices_desempenho.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\indices_desempenho.sql"
 
 # 3. Medir DEPOIS com exatamente os mesmos dados e parâmetros
-Get-Content db/benchmark_indices_explain.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\benchmark_indices_explain.sql"
 
 # 4. Executar asserções automatizadas (valida existência, tipo, não-constraint, uso no plano e equivalência de resultados)
-Get-Content db/test_indices_desempenho.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_indices_desempenho.sql"
 ```
 
 ### Comandos (Bash — Linux/macOS)
@@ -393,10 +393,10 @@ Get-Content db/test_indices_desempenho.sql -Raw -Encoding UTF8 | docker compose 
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/benchmark_indices_explain.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/indices_desempenho.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/benchmark_indices_explain.sql
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_indices_desempenho.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_indices_desempenho.sql
 ```
 
-### Resultado da validação automatizada (`db/test_indices_desempenho.sql`)
+### Resultado da validação automatizada (`tests/test_indices_desempenho.sql`)
 
 ```text
 BEGIN
@@ -407,4 +407,4 @@ DO
 ROLLBACK
 ```
 
-> Também validado em banco isolado contendo simultaneamente `db/curupira_schema.sql`, `db/log_reserva_trigger.sql`, `db/regras_negocio_reserva_triggers.sql` (com `idx_reserva_usuario_ativas`), `db/reserva_functions.sql`, `db/views_reserva.sql`, `db/seed.sql` e `db/indices_desempenho.sql`, além da regressão completa de `db/test_views_reserva.sql` e `db/test_reserva_conflito.sql` sem falhas.
+> Também validado em banco isolado contendo simultaneamente `db/curupira_schema.sql`, `db/log_reserva_trigger.sql`, `db/regras_negocio_reserva_triggers.sql` (com `idx_reserva_usuario_ativas`), `db/reserva_functions.sql`, `db/views_reserva.sql`, `db/seed.sql` e `db/indices_desempenho.sql`, além da regressão completa de `tests/test_views_reserva.sql` e `tests/test_reserva_conflito.sql` sem falhas.

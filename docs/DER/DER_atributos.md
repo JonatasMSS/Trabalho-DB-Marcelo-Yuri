@@ -12,9 +12,9 @@
 
 Este documento explica **o porquê de cada atributo** presente nas **7 entidades/tabelas** do modelo (`usuario`, `tipo_sala`, `sala`, `recurso`, `sala_recurso`, `reserva` e `log_reserva`), considerando tanto a semântica do negócio representada no **DER Conceitual** quanto as decisões de tipagem, obrigatoriedade (`NN`), unicidade e chaves definidas no **DER Lógico**.
 
-> **Nota sobre correspondência entre Conceitual e Lógico:**
-> - Na entidade `usuario`, o atributo chamado `idVinculo` no `DER_conceitual.pdf` corresponde ao atributo `matricula` no `DER_Logico.png`.
-> - Os relacionamentos do DER Conceitual (`realiza`, `aloca`, `classifica`, `Contém` e `gera`) são materializados no DER Lógico por meio de chaves estrangeiras (`usuario_id`, `sala_id`, `tipo_sala_id`, `recurso_id`, `reserva_id`) e da tabela associativa `sala_recurso`.
+> **Nota sobre correspondência entre Conceitual, Lógico e DDL físico:**
+> - Na entidade `usuario`, o atributo chamado `idVinculo` no `DER_conceitual.pdf` e no DDL (`db/curupira_schema.sql`) corresponde ao atributo `matricula` no `DER_Logico.png` (ambos `UNIQUE` e anuláveis, com obrigatoriedade condicional para `ALUNO` via `CHECK`).
+> - Os relacionamentos do DER Conceitual (`realiza`, `aloca`, `classifica`, `Contém` e `gera`) são materializados no DER Lógico por meio de chaves estrangeiras (`usuario_id`, `sala_id`, `tipo_sala_id`, `recurso_id`, `reserva_id`) e da tabela associativa `sala_recurso`. No DDL físico, `log_reserva.reserva_id` permanece intencionalmente **sem `FOREIGN KEY`** para preservar o histórico de auditoria após operações `DELETE` (detalhes em [`docs/justificativa_on_delete_e_der.md`](../justificativa_on_delete_e_der.md)).
 
 ---
 
@@ -114,7 +114,7 @@ Tabela de auditoria imutável que registra a trilha completa de operações (`IN
 | Atributo | Tipo (Lógico) | Restrições (Lógico) | Por que existe? |
 | :--- | :--- | :--- | :--- |
 | **`id`** | `bigint` | **PK** | Chave primária sequencial de 64 bits (`bigint`) em vez de `int`, pois tabelas de auditoria acumulam múltiplas linhas por reserva ao longo do tempo e exigem ordenação estrita de eventos e maior capacidade de crescimento. |
-| **`reserva_id`** | `int` | **NN**, **Ref.** (`reserva.id`) | Identifica qual reserva sofreu a operação auditada. Permite reconstruir toda a linha do tempo de uma reserva específica; é obrigatório para garantir que nenhum log fique sem referência ao ID do agendamento afetado. |
+| **`reserva_id`** | `int` | **NN**, **Ref. lógica** (`reserva.id`, sem FK física no DDL) | Identifica qual reserva sofreu a operação auditada. Permite reconstruir toda a linha do tempo de uma reserva específica; é obrigatório para garantir que nenhum log fique sem referência ao ID do agendamento afetado e **não possui `FOREIGN KEY` física** no PostgreSQL para preservar a auditoria mesmo após `DELETE` em `reserva`. |
 | **`operacao`** | `operacao_log_enum` | **E**, **NN** | Registra o tipo de comando DML executado (`INSERT`, `UPDATE` ou `DELETE`) usando `ENUM`, classificando a natureza da modificação para consultas rápidas de auditoria. |
 | **`status_anterior`** | `status_reserva_enum` | **E** (anulável) | Armazena o `status` da reserva imediatamente antes da operação. É anulável porque em operações de criação (`INSERT`) ainda não existia um estado anterior. |
 | **`status_novo`** | `status_reserva_enum` | **E** (anulável) | Armazena o `status` da reserva após a operação. É anulável porque em operações de remoção física (`DELETE`) não existe mais um estado posterior. Junto com `status_anterior`, permite detectar facilmente transições de estado (como cancelamentos). |

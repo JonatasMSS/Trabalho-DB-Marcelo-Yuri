@@ -2,7 +2,7 @@
 
 **Arquivos relacionados:**
 - Script de carga reproduzível: [`db/seed.sql`](../../db/seed.sql)
-- Script de validação automatizada, contagens e amostras: [`db/test_seed.sql`](../../db/test_seed.sql)
+- Script de validação automatizada, contagens e amostras: [`tests/test_seed.sql`](../../tests/test_seed.sql)
 - Schema principal: [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
 - Trigger de auditoria: [`db/log_reserva_trigger.sql`](../../db/log_reserva_trigger.sql)
 
@@ -72,11 +72,11 @@ Para facilitar o entendimento e a apresentação oral do projeto, abaixo estão 
 
 1. `db/curupira_schema.sql` — cria extensão `btree_gist`, tipos, domínio, tabelas e constraints.
 2. `db/log_reserva_trigger.sql` — instala a trigger de auditoria `trg_auditar_reserva`.
-3. *(Opcional / após merge)* `db/regras_negocio_reserva_triggers.sql` e `db/views_reserva.sql`.
+3. `db/regras_negocio_reserva_triggers.sql` e `db/views_reserva.sql` — instala as triggers de negócio e as views operacionais.
 4. `db/seed.sql` — popula o banco com os cadastros e 12.065 reservas.
-5. `db/test_seed.sql` — exibe contagens, amostras das 4 funcionalidades e executa asserções automatizadas.
+5. `tests/test_seed.sql` — exibe contagens, amostras das 4 funcionalidades e executa asserções automatizadas.
 
-### Comandos (PowerShell — Windows)
+### Comandos (Windows `cmd /c` — preserva UTF-8)
 
 ```powershell
 # Garantir PostgreSQL em execução
@@ -84,10 +84,10 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d
 
 # Popular o banco (reproduzível)
-Get-Content db/seed.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\seed.sql"
 
 # Validar integridade, contagens e amostras das 4 funcionalidades (somente leitura)
-Get-Content db/test_seed.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_seed.sql"
 ```
 
 ### Comandos (Bash — Linux/macOS)
@@ -95,7 +95,7 @@ Get-Content db/test_seed.sql -Raw -Encoding UTF8 | docker compose exec -T db psq
 ```bash
 docker compose up -d
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/seed.sql
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_seed.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_seed.sql
 ```
 
 > A flag `-v ON_ERROR_STOP=1` é uma boa prática no `psql`: faz o comando interromper imediatamente com código de saída diferente de zero se qualquer instrução ou asserção falhar.
@@ -104,7 +104,7 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < d
 
 ## 4. Amostras para Demonstrar as Quatro Funcionalidades
 
-Os exemplos abaixo foram obtidos diretamente da execução de [`db/test_seed.sql`](../../db/test_seed.sql) sobre os dados persistidos em `trabalho_db` (com data-base `2026-12-05`, projetando a agenda de demonstração para `2026-12-06`).
+Os exemplos abaixo foram obtidos diretamente da execução de [`tests/test_seed.sql`](../../tests/test_seed.sql) sobre os dados persistidos em `trabalho_db` (com data-base `2026-12-05`, projetando a agenda de demonstração para `2026-12-06`).
 
 ### 4.1. Funcionalidade 1 — Agenda de Sala/Dia (`v_agenda_dia`)
 
@@ -171,4 +171,4 @@ Amostra das salas mais ocupadas no mês calendário anterior (`2026-11`), separa
 - **Reprodutibilidade:** duas execuções consecutivas de `db/seed.sql` produziram exatamente as mesmas contagens e os mesmos `reserva_id`s.
 - **Compatibilidade integral com Triggers #4 e #5:** testado em banco isolado contendo simultaneamente `db/curupira_schema.sql`, `db/log_reserva_trigger.sql` e `db/regras_negocio_reserva_triggers.sql` (PR #20), passando todas as 4 triggers (`trg_auditar_reserva`, `trg_reserva_01_capacidade_e_elegibilidade`, `trg_reserva_02_duracao_maxima` e `trg_reserva_03_limite_ativas_futuras`) em ~2,2s sem nenhuma violação.
 - **Compatibilidade com Views #7:** consultado via `v_agenda_dia` e `v_reservas_usuario` em `trabalho_db` sem erros.
-- **Regressão:** `db/test_log_reserva_trigger.sql` executado sobre o banco já populado sem falhas (`ROLLBACK` preservando os dados do seed).
+- **Regressão:** `tests/test_log_reserva_trigger.sql` executado sobre o banco já populado sem falhas (`ROLLBACK` preservando os dados do seed).

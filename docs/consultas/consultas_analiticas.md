@@ -2,7 +2,7 @@
 
 **Arquivos relacionados:**
 - Script com as cinco consultas analíticas: [`db/consultas_analiticas.sql`](../../db/consultas_analiticas.sql)
-- Script de validação automatizada (somente leitura): [`db/test_consultas_analiticas.sql`](../../db/test_consultas_analiticas.sql)
+- Script de validação automatizada (somente leitura): [`tests/test_consultas_analiticas.sql`](../../tests/test_consultas_analiticas.sql)
 - Schema principal: [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
 - Seed reproduzível (12.065 reservas): [`db/seed.sql`](../../db/seed.sql) e [`docs/dados/seed_e_amostras.md`](../dados/seed_e_amostras.md)
 
@@ -488,13 +488,13 @@ ORDER BY tipo_sala ASC, rank_no_tipo ASC, sala_codigo ASC;
 ### Pré-requisitos
 Banco `trabalho_db` em execução com [`db/curupira_schema.sql`](../../db/curupira_schema.sql), [`db/log_reserva_trigger.sql`](../../db/log_reserva_trigger.sql) e [`db/seed.sql`](../../db/seed.sql) aplicados.
 
-### Comandos (PowerShell — Windows)
+### Comandos (Windows `cmd /c` — preserva UTF-8)
 ```powershell
 # 1. Executar as cinco consultas analíticas (somente leitura)
-Get-Content db/consultas_analiticas.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\consultas_analiticas.sql"
 
 # 2. Executar as asserções automatizadas de consistência das cinco consultas
-Get-Content db/test_consultas_analiticas.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_consultas_analiticas.sql"
 ```
 
 ### Comandos (Bash — Linux/macOS)
@@ -503,7 +503,7 @@ Get-Content db/test_consultas_analiticas.sql -Raw -Encoding UTF8 | docker compos
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/consultas_analiticas.sql
 
 # 2. Executar as asserções automatizadas de consistência das cinco consultas
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_consultas_analiticas.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_consultas_analiticas.sql
 ```
 
 ### Saída esperada da validação automatizada

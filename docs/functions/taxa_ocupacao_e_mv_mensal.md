@@ -3,7 +3,7 @@
 **Arquivos relacionados:**
 - Definição SQL (funções, materialized view, índices e rotina de refresh): [`db/taxa_ocupacao.sql`](../../db/taxa_ocupacao.sql)
 - Script administrativo de atualização agendável/sob demanda: [`db/refresh_mv_ocupacao_mensal.sql`](../../db/refresh_mv_ocupacao_mensal.sql)
-- Roteiro de testes automatizados (seed + casos-limite): [`db/test_taxa_ocupacao.sql`](../../db/test_taxa_ocupacao.sql)
+- Roteiro de testes automatizados (seed + casos-limite): [`tests/test_taxa_ocupacao.sql`](../../tests/test_taxa_ocupacao.sql)
 - Schema principal: [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
 - Seed reproduzível e amostras de ocupação: [`docs/dados/seed_e_amostras.md`](../dados/seed_e_amostras.md)
 
@@ -158,17 +158,17 @@ ORDER BY taxa_ocupacao_pct DESC, sala_codigo ASC;
 SELECT * FROM fn_atualizar_mv_ocupacao_mensal(p_concorrente => TRUE);
 ```
 
-### 5.2. Comandos via Docker (PowerShell — Windows)
+### 5.2. Comandos via Docker (Windows `cmd /c` — preserva UTF-8)
 
 ```powershell
 # 1. Instalar funções, materialized view, índices e rotina administrativa de REFRESH
-Get-Content db/taxa_ocupacao.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\taxa_ocupacao.sql"
 
 # 2. Executar o script administrativo de REFRESH (pode ser agendado via cron / Task Scheduler)
-Get-Content db/refresh_mv_ocupacao_mensal.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\refresh_mv_ocupacao_mensal.sql"
 
 # 3. Executar a suíte completa de testes (seed + casos-limite em ROLLBACK)
-Get-Content db/test_taxa_ocupacao.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_taxa_ocupacao.sql"
 ```
 
 ### 5.3. Comandos via Docker (Bash — Linux/macOS)
@@ -176,14 +176,14 @@ Get-Content db/test_taxa_ocupacao.sql -Raw -Encoding UTF8 | docker compose exec 
 ```bash
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/taxa_ocupacao.sql
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/refresh_mv_ocupacao_mensal.sql
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_taxa_ocupacao.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_taxa_ocupacao.sql
 ```
 
 ---
 
 ## 6. Validações e Evidências Executadas
 
-A suíte [`db/test_taxa_ocupacao.sql`](../../db/test_taxa_ocupacao.sql) foi executada sobre `trabalho_db` (`postgres:16-alpine`) contendo o seed completo de **12.065 reservas** (24 salas, 13 meses), validando:
+A suíte [`tests/test_taxa_ocupacao.sql`](../../tests/test_taxa_ocupacao.sql) foi executada sobre `trabalho_db` (`postgres:16-alpine`) contendo o seed completo de **12.065 reservas** (24 salas, 13 meses), validando:
 
 1. **Coerência 100% sobre o seed:** `312` linhas em `mv_ocupacao_mensal` (`24 salas × 13 meses`) com **0 divergências** em relação a `taxa_ocupacao(sala_id, mes_referencia)`.
    - `LAB-101` em `2026-11`: `50` válidas, `11` canceladas, `93.00 h / 300.00 h` = **`31.00%`** (função e MV idênticas).

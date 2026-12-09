@@ -2,8 +2,8 @@
 
 **Arquivos relacionados:**
 - Definição da trigger e da tabela de auditoria: [`db/log_reserva_trigger.sql`](../../db/log_reserva_trigger.sql)
-- Roteiro de testes e validação: [`db/test_log_reserva_trigger.sql`](../../db/test_log_reserva_trigger.sql)
-- Schema principal do banco (branch `feat/create--db-tables-schema`): `db/curupira_schema.sql`
+- Roteiro de testes e validação: [`tests/test_log_reserva_trigger.sql`](../../tests/test_log_reserva_trigger.sql)
+- Schema principal do banco (`main`): [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
 
 ---
 
@@ -193,7 +193,7 @@ ORDER BY data_hora DESC;
 
 ## 6. Roteiro de Testes e Validação
 
-O arquivo [`db/test_log_reserva_trigger.sql`](../../db/test_log_reserva_trigger.sql) valida todo o ciclo dentro de uma transação com `ROLLBACK` ao final (sem poluir o banco):
+O arquivo [`tests/test_log_reserva_trigger.sql`](../../tests/test_log_reserva_trigger.sql) valida todo o ciclo dentro de uma transação com `ROLLBACK` ao final (sem poluir o banco):
 
 1. Cria massa temporária mínima (`usuario`, `tipo_sala`, `sala`) para satisfazer as chaves estrangeiras e `CHECK`s de `reserva`.
 2. Executa um **`INSERT`** em `reserva` (status `'ATIVA'`) $\rightarrow$ espera evento `'CRIACAO'`.
@@ -202,7 +202,7 @@ O arquivo [`db/test_log_reserva_trigger.sql`](../../db/test_log_reserva_trigger.
 5. Executa um **`DELETE`** na reserva $\rightarrow$ comprova que o log permanece intacto com evento `'EXCLUSAO'`.
 6. Executa um `SELECT` de conferência visual e um bloco `DO $$ ... $$` com asserções rígidas (`RAISE EXCEPTION` em caso de qualquer divergência).
 
-### Como executar via Docker
+### Como executar via Docker (Windows `cmd /c` — preserva UTF-8)
 
 ```powershell
 # 1. Subir o PostgreSQL (caso ainda não esteja rodando)
@@ -210,11 +210,13 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d
 
 # 2. Garantir que o schema principal esteja aplicado
-git show feat/create--db-tables-schema:db/curupira_schema.sql | docker compose exec -T db psql -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\curupira_schema.sql"
 
 # 3. Instalar a trigger e a tabela log_reserva
-Get-Content db/log_reserva_trigger.sql -Raw | docker compose exec -T db psql -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\log_reserva_trigger.sql"
 
 # 4. Rodar o roteiro de testes
-Get-Content db/test_log_reserva_trigger.sql -Raw | docker compose exec -T db psql -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_log_reserva_trigger.sql"
 ```
+
+*(Em Bash / Linux / macOS / Git Bash, basta usar `docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < <arquivo.sql>`.)*

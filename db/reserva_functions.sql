@@ -9,7 +9,7 @@
 --   1. db/curupira_schema.sql
 --   2. db/log_reserva_trigger.sql
 --   3. db/reserva_functions.sql
---   4. db/test_reserva_functions.sql
+--   4. tests/test_reserva_functions.sql
 -- ============================================================================
 
 -- ============================================================================

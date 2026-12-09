@@ -2,7 +2,7 @@
 
 **Arquivos relacionados:**
 - Script idempotente de criação da role e endurecimento de permissões: [`db/role_app_reservas.sql`](../../db/role_app_reservas.sql)
-- Roteiro de testes automatizados (negativos e positivos): [`db/test_role_app_reservas.sql`](../../db/test_role_app_reservas.sql)
+- Roteiro de testes automatizados (negativos e positivos): [`tests/test_role_app_reservas.sql`](../../tests/test_role_app_reservas.sql)
 - Schema base e auditoria: [`db/curupira_schema.sql`](../../db/curupira_schema.sql) e [`db/log_reserva_trigger.sql`](../../db/log_reserva_trigger.sql)
 
 ---
@@ -91,40 +91,39 @@ Após mesclar novos objetos (ex.: Issue #9), basta reexecutar `db/role_app_reser
 
 ### Credencial de conexão da aplicação (desenvolvimento)
 
-Para a aplicação Python (Issue #12) conectar como `app_reservas` em ambiente local Docker:
+Para a aplicação Python (Issue #12) conectar como `app_reservas` em ambiente local Docker (já configurado em `.env.example`):
 
 ```text
-DATABASE_URL=postgresql://app_reservas:app_reservas_dev@localhost:5432/trabalho_db
+APP_DATABASE_URL=postgresql://app_reservas:app_reservas_dev@localhost:5432/trabalho_db
 ```
 
-> **Nota:** em ambiente de produção, altere a senha após aplicar o script com `ALTER ROLE app_reservas WITH PASSWORD '<senha-forte>';`.
+> **Nota:** `DATABASE_URL` permanece disponível para scripts/testes administrativos com a role `postgres`, enquanto `app/db.py` prioriza `APP_DATABASE_URL`. Em ambiente de produção, altere a senha após aplicar o script com `ALTER ROLE app_reservas WITH PASSWORD '<senha-forte>';`.
 
 ---
 
-## 5. Como Executar e Validar via Docker (PowerShell)
+## 5. Como Executar e Validar via Docker (Windows `cmd /c` — preserva UTF-8)
 
 ```powershell
 # 1. Subir o PostgreSQL (caso ainda não esteja rodando)
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d
 
-# 2. Aplicar os scripts de banco disponíveis (na ordem)
-Get-Content db/curupira_schema.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
-Get-Content db/log_reserva_trigger.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
-# Se já mesclados/disponíveis na branch:
-# Get-Content db/regras_negocio_reserva_triggers.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
-# Get-Content db/reserva_functions.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
-# Get-Content db/views_reserva.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
-# (Objetos da Issue #9: taxa_ocupacao + materialized view mensal)
+# 2. Aplicar os scripts de banco (na ordem)
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\curupira_schema.sql"
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\log_reserva_trigger.sql"
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\regras_negocio_reserva_triggers.sql"
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\reserva_functions.sql"
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\views_reserva.sql"
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\taxa_ocupacao.sql"
 
 # 3. Criar/atualizar a role app_reservas e aplicar o endurecimento de permissões
-Get-Content db/role_app_reservas.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\role_app_reservas.sql"
 
 # 4. Executar o roteiro de testes de segurança (roda em BEGIN ... ROLLBACK)
-Get-Content db/test_role_app_reservas.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_role_app_reservas.sql"
 ```
 
-### Cobertura do roteiro [`db/test_role_app_reservas.sql`](../../db/test_role_app_reservas.sql)
+### Cobertura do roteiro [`tests/test_role_app_reservas.sql`](../../tests/test_role_app_reservas.sql)
 
 1. **Auditoria de catálogo:** valida atributos de `app_reservas`, revogação de `PUBLIC` no banco/schema/tabelas/sequences/funções, `USAGE` exclusivo no schema `public`, ausência de privilégios em tabelas e sequences, `SECURITY DEFINER` + `search_path` seguro nas functions da aplicação e bloqueio de `EXECUTE` nas funções subjacentes/administrativas.
 2. **Provas negativas em runtime (`42501`):** sob `SET LOCAL ROLE app_reservas`, comprova que falham `SELECT` em `reserva`/`usuario`/`log_reserva`, `INSERT`/`UPDATE`/`DELETE` diretos em `reserva` e `log_reserva`, `nextval('reserva_id_seq')`, `CREATE TABLE` em `public`, `CREATE TEMP TABLE` e `REFRESH MATERIALIZED VIEW`.

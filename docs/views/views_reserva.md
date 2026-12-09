@@ -2,7 +2,7 @@
 
 **Arquivos relacionados:**
 - Definição das views: [`db/views_reserva.sql`](../../db/views_reserva.sql)
-- Roteiro de testes e validação: [`db/test_views_reserva.sql`](../../db/test_views_reserva.sql)
+- Roteiro de testes e validação: [`tests/test_views_reserva.sql`](../../tests/test_views_reserva.sql)
 - Schema principal do banco: [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
 
 ---
@@ -148,14 +148,14 @@ ORDER BY atualizado_em DESC;
 
 ## 5. Roteiro de Testes e Execução via Docker
 
-O arquivo [`db/test_views_reserva.sql`](../../db/test_views_reserva.sql) executa validações automatizadas dentro de `BEGIN ... ROLLBACK;` (sem persistir dados fictícios), cobrindo:
+O arquivo [`tests/test_views_reserva.sql`](../../tests/test_views_reserva.sql) executa validações automatizadas dentro de `BEGIN ... ROLLBACK;` (sem persistir dados fictícios), cobrindo:
 
 1. Filtro por **sala + dia local** em `v_agenda_dia`, verificando isolamento entre salas.
 2. Ocultação automática de reservas `'CANCELADA'` em `v_agenda_dia` e filtros por `'ATIVA'` e `'CONCLUIDA'`.
 3. **Caso de borda de fuso horário:** reserva às `22:00-03` (`01:00+00` do dia seguinte), validada inclusive com `SET LOCAL TIME ZONE 'UTC'` e via sobreposição `TSTZRANGE`.
 4. Listagem em `v_reservas_usuario` por `usuario_id`, `id_vinculo` e `usuario_email`, confirmando visibilidade de todos os status (`ATIVA`, `CANCELADA`, `CONCLUIDA`) e filtros combinados por sala e data.
 
-### Comandos (PowerShell)
+### Comandos (Windows `cmd /c` — preserva UTF-8)
 
 ```powershell
 # 1. Subir o PostgreSQL (caso ainda não esteja rodando)
@@ -163,11 +163,11 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d
 
 # 2. Aplicar o schema (se ainda não aplicado)
-Get-Content db/curupira_schema.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\curupira_schema.sql"
 
 # 3. Criar/atualizar as views
-Get-Content db/views_reserva.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\views_reserva.sql"
 
 # 4. Executar o roteiro de testes
-Get-Content db/test_views_reserva.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_views_reserva.sql"
 ```

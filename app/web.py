@@ -17,6 +17,7 @@ from app.db import (
     conectar_banco,
     consultar_agenda_dia,
     consultar_ocupacao_mensal,
+    consultar_relatorio_ocupacao_mensal,
     consultar_status_conexao,
     criar_reserva,
     normalizar_mes,
@@ -178,6 +179,24 @@ class ReservasRequestHandler(BaseHTTPRequestHandler):
                         conn,
                         sala_id=sala_id,
                         mes=mes,
+                    )
+                self._enviar_json(HTTPStatus.OK, rows)
+                return
+
+            if parsed.path == "/api/relatorio-ocupacao":
+                mes = (query.get("mes") or [""])[0].strip()
+                sala_id_raw = (query.get("sala_id") or [""])[0].strip()
+                if not mes:
+                    raise ValueError("Parâmetro 'mes' é obrigatório (YYYY-MM ou YYYY-MM-DD).")
+
+                sala_id = int(sala_id_raw) if sala_id_raw else None
+                normalizar_mes(mes)
+
+                with conectar_banco(self.dsn) as conn:
+                    rows = consultar_relatorio_ocupacao_mensal(
+                        conn,
+                        mes=mes,
+                        sala_id=sala_id,
                     )
                 self._enviar_json(HTTPStatus.OK, rows)
                 return

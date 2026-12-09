@@ -1,25 +1,3 @@
--- ============================================================================
--- Roteiro reproduzível de medição EXPLAIN (ANALYZE, BUFFERS) (Issue #13)
---
--- Objetivo:
---   Executar as mesmas consultas, com exatamente os mesmos parâmetros e dados,
---   tanto ANTES quanto DEPOIS da aplicação de `db/indices_desempenho.sql`,
---   registrando os planos completos, buffers lidos e tempos de execução.
---
--- Pré-requisitos:
---   - Schema (`db/curupira_schema.sql`), views (`db/views_reserva.sql`) e
---     seed (`db/seed.sql`) já aplicados em `trabalho_db`.
---
--- Como usar (PowerShell):
---   # 1) Medir ANTES (sem os dois índices adicionais):
---   Get-Content db/benchmark_indices_explain.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
---
---   # 2) Criar os dois índices adicionais:
---   Get-Content db/indices_desempenho.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
---
---   # 3) Medir DEPOIS (com os mesmos dados e parâmetros):
---   Get-Content db/benchmark_indices_explain.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
--- ============================================================================
 
 \pset pager off
 

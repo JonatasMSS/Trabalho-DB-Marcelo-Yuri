@@ -11,11 +11,50 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./db:/db:ro
+      - ./db/docker_init.sh:/docker-entrypoint-initdb.d/00_init_curupira.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  web:
+    build: .
+    container_name: trabalho-db-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_DATABASE_URL: postgresql://app_reservas:app_reservas_dev@db:5432/${POSTGRES_DB}
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/status', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  reset-db:
+    image: postgres:16-alpine
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./db:/db:ro
+    command:
+      [
+        "psql",
+        "-h", "db",
+        "-U", "${POSTGRES_USER}",
+        "-d", "${POSTGRES_DB}",
+        "-v", "ON_ERROR_STOP=1",
+        "-f", "/db/init_all.sql"
+      ]
 
 volumes:
   postgres_data:

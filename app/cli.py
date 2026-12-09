@@ -14,6 +14,7 @@ from app.db import (
     conectar_banco,
     consultar_agenda_dia,
     consultar_ocupacao_mensal,
+    consultar_relatorio_ocupacao_mensal,
     criar_reserva,
     serializar_para_json,
 )
@@ -120,13 +121,24 @@ def construir_parser() -> argparse.ArgumentParser:
     # 4. Ocupação por sala/mês
     p_ocupacao = subparsers.add_parser(
         "ocupacao",
-        help="Consulta a ocupação mensal de uma sala chamando taxa_ocupacao(...).",
+        help="Exibe o relatório mensal de ocupação (mv_ocupacao_mensal) ou a taxa em tempo real (taxa_ocupacao).",
     )
-    p_ocupacao.add_argument("--sala-id", type=int, required=True, help="ID da sala.")
+    p_ocupacao.add_argument(
+        "--sala-id",
+        type=int,
+        default=None,
+        help="ID opcional da sala (obrigatório quando --fonte function; omita com --fonte mv para listar todas).",
+    )
     p_ocupacao.add_argument(
         "--mes",
         required=True,
         help="Mês de referência no formato YYYY-MM ou YYYY-MM-DD.",
+    )
+    p_ocupacao.add_argument(
+        "--fonte",
+        choices=("mv", "function"),
+        default=None,
+        help="Fonte de dados: 'mv' (mv_ocupacao_mensal) ou 'function' (taxa_ocupacao). Padrão: 'mv' sem --sala-id, 'function' com --sala-id.",
     )
 
     # 5. Servidor web HTML mínimo
@@ -188,12 +200,31 @@ def executar_cli(argv: Sequence[str] | None = None) -> int:
                 _imprimir_saida(resultado, como_json=args.como_json, titulo="Reserva Cancelada")
 
             elif args.comando == "ocupacao":
-                resultado = consultar_ocupacao_mensal(
-                    conn,
-                    sala_id=args.sala_id,
-                    mes=args.mes,
-                )
-                _imprimir_saida(resultado, como_json=args.como_json, titulo="Ocupação Mensal da Sala")
+                fonte = args.fonte or ("mv" if args.sala_id is None else "function")
+                if fonte == "mv":
+                    resultado = consultar_relatorio_ocupacao_mensal(
+                        conn,
+                        mes=args.mes,
+                        sala_id=args.sala_id,
+                    )
+                    _imprimir_saida(
+                        resultado,
+                        como_json=args.como_json,
+                        titulo="Relatório Mensal de Ocupação (mv_ocupacao_mensal)",
+                    )
+                else:
+                    if args.sala_id is None:
+                        raise ValueError("Informe --sala-id quando usar --fonte function.")
+                    resultado = consultar_ocupacao_mensal(
+                        conn,
+                        sala_id=args.sala_id,
+                        mes=args.mes,
+                    )
+                    _imprimir_saida(
+                        resultado,
+                        como_json=args.como_json,
+                        titulo="Ocupação Mensal da Sala (taxa_ocupacao)",
+                    )
 
     except (ConfiguracaoBancoError, ErroBancoDados) as err:
         print(f"Erro: {err}", file=sys.stderr)

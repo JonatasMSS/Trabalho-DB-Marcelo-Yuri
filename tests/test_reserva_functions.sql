@@ -7,7 +7,7 @@
 --   3. Funções instaladas via `db/reserva_functions.sql`
 --
 -- Execução via Docker (PowerShell / Bash):
---   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_reserva_functions.sql
+--   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_reserva_functions.sql
 --
 -- O roteiro roda dentro de uma transação com ROLLBACK ao final para não
 -- sujar o banco com dados fictícios.
