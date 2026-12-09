@@ -1,40 +1,7 @@
--- ============================================================================
--- Cinco Consultas Analíticas do Sistema Curupira (Issue #10)
---
--- Cobertura obrigatória de recursos SQL:
---   1. JOIN (múltiplos INNER JOIN + LEFT JOIN)
---   2. GROUP BY / HAVING (agregação condicional + filtro pós-agregação)
---   3. Subconsulta (correlacionada com EXISTS, escalar no SELECT e no HAVING
---      com tabela derivada no FROM)
---   4. CTE (Common Table Expressions encadeadas com WITH)
---   5. Window Function (RANK() OVER, SUM() OVER e FIRST_VALUE() OVER)
---
--- Pré-requisitos:
---   1. Schema aplicado via `db/curupira_schema.sql`
---   2. Trigger de auditoria aplicada via `db/log_reserva_trigger.sql`
---   3. Seed populado via `db/seed.sql` (12.065 reservas)
---
--- Execução via Docker (somente leitura):
---   PowerShell:
---     Get-Content db/consultas_analiticas.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
---   Bash:
---     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/consultas_analiticas.sql
--- ============================================================================
 
--- ============================================================================
--- CONSULTA 1 — JOIN (Múltiplos INNER JOIN e LEFT JOIN)
--- Pergunta de negócio:
---   Quais reservas ativas futuras operam com alta lotação (>= 92% da
---   capacidade da sala), quem são os solicitantes, em qual infraestrutura
---   ocorrerão e qual o registro de criação correspondente na auditoria?
---
--- Tabelas envolvidas (5): reserva, usuario, sala, tipo_sala, log_reserva.
--- Destaque técnico:
---   - INNER JOIN nas chaves estrangeiras obrigatórias (reserva -> usuario,
---     reserva -> sala -> tipo_sala).
---   - LEFT JOIN em log_reserva (operacao = 'INSERT') para anexar a trilha
---     de auditoria sem descartar a reserva caso o log não exista.
--- ============================================================================
+-- busca todas as reservas ativas com lotação quase máxima 
+-- (≥ 92% da capacidade da sala), ordenadas da mais lotada para a menos lotada
+
 SELECT
     r.id                                                                   AS reserva_id,
     (lower(r.periodo) AT TIME ZONE 'America/Sao_Paulo')::DATE              AS data_local,

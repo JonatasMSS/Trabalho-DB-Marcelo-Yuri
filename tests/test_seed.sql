@@ -8,9 +8,9 @@
 --
 -- Execução via Docker:
 --   PowerShell:
---     Get-Content db/test_seed.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+--     Get-Content tests/test_seed.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 --   Bash:
---     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_seed.sql
+--     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_seed.sql
 --
 -- Observação: este script é SOMENTE LEITURA (não altera nem remove os dados
 -- persistidos pelo `db/seed.sql`).

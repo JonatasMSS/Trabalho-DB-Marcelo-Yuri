@@ -666,30 +666,37 @@
         </div>
       </section>
 
-      <!-- Coluna direita: Ocupação por Sala / Mês -->
+      <!-- Coluna direita: Relatório de Ocupação por Sala / Mês -->
       <section class="panel" id="sec-ocupacao">
         <div class="panel-header">
-          <h2>Ocupação por Sala / Mês</h2>
-          <span class="panel-header-meta">Indicador mensal · taxa_ocupacao</span>
+          <h2>Relatório de Ocupação por Sala / Mês</h2>
+          <span class="panel-header-meta">mv_ocupacao_mensal · taxa_ocupacao</span>
         </div>
         <div class="panel-body">
           <form id="formOcupacao">
             <div class="form-grid">
               <label>
-                Sala ID
-                <input type="number" name="sala_id" value="1" required />
+                Fonte do Relatório
+                <select name="fonte" id="ocupacaoFonte">
+                  <option value="mv" selected>Materialized View (mv_ocupacao_mensal)</option>
+                  <option value="function">Tempo Real (function taxa_ocupacao)</option>
+                </select>
               </label>
               <label>
                 Mês de Referência (YYYY-MM)
-                <input type="text" name="mes" value="2026-12" required />
+                <input type="text" name="mes" value="2026-11" required />
+              </label>
+              <label>
+                Sala ID (opcional na MV)
+                <input type="number" name="sala_id" id="ocupacaoSalaId" placeholder="Vazio = todas as salas" />
               </label>
             </div>
             <div class="actions">
-              <button type="submit" class="btn">Consultar Ocupação</button>
+              <button type="submit" class="btn">Consultar Relatório</button>
             </div>
           </form>
           <div id="ocupacaoResultado">
-            <p class="empty">Consulte a porcentagem de ocupação mensal de uma sala.</p>
+            <p class="empty">Consulte o relatório mensal de ocupação por sala (mv_ocupacao_mensal) ou a taxa em tempo real.</p>
           </div>
         </div>
       </section>
@@ -871,15 +878,86 @@
       }
     });
 
+    function renderRelatorioMv(rows) {
+      if (!rows.length) {
+        ocupacaoEl.innerHTML = '<p class="empty">Nenhum registro encontrado em mv_ocupacao_mensal para este mês/sala.</p>';
+        return;
+      }
+
+      if (rows.length === 1) {
+        const r = rows[0];
+        const taxa = Number(r.taxa_ocupacao_pct ?? 0);
+        const largura = Math.max(0, Math.min(100, Number.isFinite(taxa) ? taxa : 0));
+        ocupacaoEl.innerHTML = `
+          <div class="kpi-box">
+            <div><strong>${escapeHtml(r.sala_codigo)}</strong> — ${escapeHtml(r.sala_nome)} (${escapeHtml(r.mes_label)})</div>
+            <div class="kpi-value">${escapeHtml(Number.isFinite(taxa) ? taxa.toFixed(2) : taxa)}%</div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width: ${largura}%"></div>
+            </div>
+            <div style="margin-top: 8px; font-size: 12px; color: var(--muted);">
+              Válidas: ${escapeHtml(r.qtd_reservas_validas)} · Canceladas: ${escapeHtml(r.qtd_reservas_canceladas)} ·
+              Horas: ${escapeHtml(r.horas_ocupadas)}h / ${escapeHtml(r.horas_disponiveis)}h
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const linhas = rows.map((r) => {
+        const taxa = Number(r.taxa_ocupacao_pct ?? 0);
+        return `
+          <tr>
+            <td><strong>${escapeHtml(r.sala_codigo)}</strong> — ${escapeHtml(r.sala_nome)}</td>
+            <td>${escapeHtml(r.tipo_sala)}</td>
+            <td>${escapeHtml(r.qtd_reservas_validas)}</td>
+            <td>${escapeHtml(r.qtd_reservas_canceladas)}</td>
+            <td>${escapeHtml(r.horas_ocupadas)}h / ${escapeHtml(r.horas_disponiveis)}h</td>
+            <td><strong>${escapeHtml(Number.isFinite(taxa) ? taxa.toFixed(2) : taxa)}%</strong></td>
+          </tr>
+        `;
+      }).join("");
+
+      ocupacaoEl.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Sala</th>
+              <th>Tipo</th>
+              <th>Válidas</th>
+              <th>Cancel.</th>
+              <th>Horas</th>
+              <th>Ocupação</th>
+            </tr>
+          </thead>
+          <tbody>${linhas}</tbody>
+        </table>
+      `;
+    }
+
     document.getElementById("formOcupacao").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const params = new URLSearchParams({
-        sala_id: String(fd.get("sala_id")),
-        mes: String(fd.get("mes")).trim(),
-      });
+      const fonte = String(fd.get("fonte") || "mv");
+      const mes = String(fd.get("mes")).trim();
+      const salaId = String(fd.get("sala_id") || "").trim();
 
       try {
+        if (fonte === "mv") {
+          const params = new URLSearchParams({ mes });
+          if (salaId) {
+            params.set("sala_id", salaId);
+          }
+          const rows = await requestJson(`/api/relatorio-ocupacao?${params.toString()}`);
+          renderRelatorioMv(rows);
+          mostrarFeedback("ok", `Relatório mensal consultado em mv_ocupacao_mensal (${rows.length} sala(s)).`);
+          return;
+        }
+
+        if (!salaId) {
+          throw new Error("Informe o Sala ID para consultar a taxa em tempo real (taxa_ocupacao).");
+        }
+        const params = new URLSearchParams({ sala_id: salaId, mes });
         const rows = await requestJson(`/api/ocupacao?${params.toString()}`);
         const primeiro = rows[0] || {};
         const valorNumerico = Number(Object.values(primeiro)[0] ?? 0);
@@ -892,7 +970,7 @@
             </div>
           </div>
         `;
-        mostrarFeedback("ok", "Taxa de ocupação mensal consultada com sucesso.");
+        mostrarFeedback("ok", "Taxa de ocupação mensal em tempo real (taxa_ocupacao) consultada com sucesso.");
       } catch (err) {
         ocupacaoEl.innerHTML = "";
         mostrarFeedback("err", err.message);

@@ -2,7 +2,7 @@
 
 **Arquivos relacionados:**
 - Definição das triggers e índice parcial: [`db/regras_negocio_reserva_triggers.sql`](../../db/regras_negocio_reserva_triggers.sql)
-- Roteiro de testes automatizados em SQL direto: [`db/test_regras_negocio_reserva_triggers.sql`](../../db/test_regras_negocio_reserva_triggers.sql)
+- Roteiro de testes automatizados em SQL direto: [`tests/test_regras_negocio_reserva_triggers.sql`](../../tests/test_regras_negocio_reserva_triggers.sql)
 - Schema principal do banco (`main`): [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
 - Auditoria de reservas (`main`): [`db/log_reserva_trigger.sql`](../../db/log_reserva_trigger.sql)
 
@@ -105,7 +105,7 @@ Como as três triggers são **`BEFORE`**, qualquer violação aborta a operaçã
 
 ## 5. Cobertura de Testes (Válido, Limite e Violação)
 
-O script [`db/test_regras_negocio_reserva_triggers.sql`](../../db/test_regras_negocio_reserva_triggers.sql) executa tudo em transação com `ROLLBACK` ao final:
+O script [`tests/test_regras_negocio_reserva_triggers.sql`](../../tests/test_regras_negocio_reserva_triggers.sql) executa tudo em transação com `ROLLBACK` ao final:
 
 | Regra | Caso Válido | Caso Limite | Casos de Violação (`INSERT` e `UPDATE`) |
 | :--- | :--- | :--- | :--- |
@@ -134,7 +134,7 @@ cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalh
 cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\regras_negocio_reserva_triggers.sql"
 
 # 4. Rodar o roteiro de testes (válido, limite e violação)
-cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\test_regras_negocio_reserva_triggers.sql"
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_regras_negocio_reserva_triggers.sql"
 ```
 
 ### Git Bash / Linux / macOS (`bash`)
@@ -151,7 +151,7 @@ docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < d
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/regras_negocio_reserva_triggers.sql
 
 # 4. Rodar o roteiro de testes (válido, limite e violação)
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_regras_negocio_reserva_triggers.sql
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_regras_negocio_reserva_triggers.sql
 ```
 
 ### PowerShell 7+ (`pwsh`)
@@ -161,5 +161,5 @@ No **PowerShell 7+**, o encoding padrão de entrada/saída é UTF-8 sem BOM (`-E
 ```powershell
 Get-Content db/curupira_schema.sql -Raw -Encoding utf8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 Get-Content db/regras_negocio_reserva_triggers.sql -Raw -Encoding utf8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
-Get-Content db/test_regras_negocio_reserva_triggers.sql -Raw -Encoding utf8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+Get-Content tests/test_regras_negocio_reserva_triggers.sql -Raw -Encoding utf8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 ```

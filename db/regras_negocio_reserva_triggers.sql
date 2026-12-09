@@ -7,7 +7,7 @@
 --   1. db/curupira_schema.sql                    (cria tipos, tabelas e constraints)
 --   2. db/log_reserva_trigger.sql                (opcional: auditoria em log_reserva)
 --   3. db/regras_negocio_reserva_triggers.sql    (instala índice e triggers de negócio)
---   4. db/test_regras_negocio_reserva_triggers.sql (executa testes de válido, limite e violação)
+--   4. tests/test_regras_negocio_reserva_triggers.sql (executa testes de válido, limite e violação)
 --
 -- Regras implementadas diretamente no PostgreSQL (BEFORE INSERT OR UPDATE):
 --   1. trg_reserva_01_capacidade_e_elegibilidade:
@@ -26,9 +26,7 @@ CREATE INDEX IF NOT EXISTS idx_reserva_usuario_ativas
     ON reserva (usuario_id)
     WHERE status = 'ATIVA';
 
--- ============================================================================
--- 1. REGRA DE CAPACIDADE DA SALA E ELEGIBILIDADE (SALA ATIVA / USUÁRIO ATIVO)
--- ============================================================================
+
 CREATE OR REPLACE FUNCTION fn_validar_capacidade_e_elegibilidade_reserva()
 RETURNS TRIGGER
 LANGUAGE plpgsql

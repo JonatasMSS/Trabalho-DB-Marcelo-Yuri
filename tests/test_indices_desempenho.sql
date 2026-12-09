@@ -19,9 +19,9 @@
 --
 -- Execução via Docker:
 --   PowerShell:
---     Get-Content db/test_indices_desempenho.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+--     Get-Content tests/test_indices_desempenho.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 --   Bash:
---     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_indices_desempenho.sql
+--     docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_indices_desempenho.sql
 -- ============================================================================
 
 BEGIN;

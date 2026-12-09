@@ -41,7 +41,11 @@ SELECT
     status
 FROM v_agenda_dia
 WHERE {filtro_coluna} = %s
-  AND data_local = %s::date
+  AND periodo && tstzrange(
+      (%s::date::timestamp AT TIME ZONE 'America/Sao_Paulo'),
+      ((%s::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'),
+      '[)'
+  )
 ORDER BY inicio ASC;
 """
 
@@ -93,6 +97,30 @@ FROM cancelar_reserva(
 _TAXA_OCUPACAO_SQL = """
 SELECT *
 FROM taxa_ocupacao(%s::int, %s::date);
+"""
+
+_RELATORIO_OCUPACAO_MV_BASE_SQL = """
+SELECT
+    mes_label,
+    mes_referencia,
+    sala_id,
+    sala_codigo,
+    sala_nome,
+    bloco,
+    tipo_sala,
+    capacidade,
+    sala_ativa,
+    qtd_reservas_validas,
+    qtd_reservas_ativas,
+    qtd_reservas_concluidas,
+    qtd_reservas_canceladas,
+    horas_ocupadas,
+    horas_disponiveis,
+    taxa_ocupacao_pct
+FROM mv_ocupacao_mensal
+WHERE mes_referencia = date_trunc('month', %s::date)::date
+{filtro_sala}
+ORDER BY taxa_ocupacao_pct DESC, sala_codigo ASC;
 """
 
 
@@ -301,7 +329,7 @@ def consultar_agenda_dia(
     query = _AGENDA_BASE_SQL.format(filtro_coluna=_AGENDA_FILTRO_COLUNA[chave])
 
     try:
-        return conn.execute(query, (valor, data_agenda)).fetchall()
+        return conn.execute(query, (valor, data_agenda, data_agenda)).fetchall()
     except psycopg.Error as err:
         logger.debug("Erro ao consultar v_agenda_dia", exc_info=err)
         raise formatar_erro_postgres(err) from err
@@ -410,4 +438,35 @@ def consultar_ocupacao_mensal(
         return conn.execute(_TAXA_OCUPACAO_SQL, (sala_id, data_mes)).fetchall()
     except psycopg.Error as err:
         logger.debug("Erro ao consultar taxa_ocupacao", exc_info=err)
+        raise formatar_erro_postgres(err) from err
+
+
+def consultar_relatorio_ocupacao_mensal(
+    conn: psycopg.Connection[dict[str, Any]],
+    *,
+    mes: str,
+    sala_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Consulta o relatório mensal de ocupação na materialized view ``mv_ocupacao_mensal``.
+
+    Args:
+        conn: Conexão ativa com o PostgreSQL (role ``app_reservas``).
+        mes: Mês de referência no formato ``YYYY-MM`` ou ``YYYY-MM-DD``.
+        sala_id: ID opcional de uma sala; quando ``None``, retorna todas as salas do mês.
+
+    Returns:
+        Lista de linhas da materialized view ``mv_ocupacao_mensal`` ordenadas por ocupação.
+    """
+    data_mes = normalizar_mes(mes)
+    if sala_id is not None:
+        query = _RELATORIO_OCUPACAO_MV_BASE_SQL.format(filtro_sala="  AND sala_id = %s::int\n")
+        params: tuple[Any, ...] = (data_mes, sala_id)
+    else:
+        query = _RELATORIO_OCUPACAO_MV_BASE_SQL.format(filtro_sala="")
+        params = (data_mes,)
+
+    try:
+        return conn.execute(query, params).fetchall()
+    except psycopg.Error as err:
+        logger.debug("Erro ao consultar mv_ocupacao_mensal", exc_info=err)
         raise formatar_erro_postgres(err) from err

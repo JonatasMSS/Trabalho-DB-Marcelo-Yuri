@@ -5,12 +5,10 @@ CREATE TYPE perfil_usuario_enum AS ENUM ('ALUNO', 'PROFESSOR', 'TECNICO', 'ADMIN
 CREATE TYPE status_reserva_enum AS ENUM ('ATIVA', 'CANCELADA', 'CONCLUIDA');
 CREATE TYPE operacao_log_enum   AS ENUM ('INSERT', 'UPDATE', 'DELETE');
 
+-- Criação da constrapara verificar o email
+
 CREATE DOMAIN email_institucional AS VARCHAR(150)
     CHECK (VALUE ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
-
--- ============================================================================
--- 2. CRIAÇÃO DAS 7 TABELAS (3FN)
--- ============================================================================
 
 CREATE TABLE usuario (
     id              SERIAL PRIMARY KEY,
@@ -21,9 +19,11 @@ CREATE TABLE usuario (
     ativo           BOOLEAN NOT NULL DEFAULT TRUE,
     criado_em       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     
+    -- Verifica se usuário tem noma maior que 3 caracteres
     CONSTRAINT ck_usuario_nome_nao_vazio 
         CHECK (LENGTH(TRIM(nome)) >= 3),
-        
+    
+    -- Verifica se cada aluno com perfil tem idVinculo não nulo
     CONSTRAINT ck_usuario_matricula_por_perfil CHECK (
         (perfil = 'ALUNO' AND idVinculo IS NOT NULL AND LENGTH(TRIM(idVinculo)) > 0)
         OR
@@ -95,13 +95,19 @@ CREATE TABLE reserva (
     
     CONSTRAINT ck_reserva_periodo_valido 
     CHECK (
+        --Intevalo não vazio
         NOT isempty(periodo)
+        -- Com um limite inferior e superior
         AND NOT lower_inf(periodo)
         AND NOT upper_inf(periodo)
+
+        -- data inicial e final finitas
         AND isfinite(lower(periodo))
         AND isfinite(upper(periodo))
         AND lower_inc(periodo)
         AND NOT upper_inc(periodo)
+
+        -- Horario inicial deve ser menor que horario final
         AND lower(periodo) < upper(periodo)
     ),
 

@@ -2,7 +2,7 @@
 
 **Arquivos relacionados:**
 - Definição das funções PL/pgSQL: [`db/reserva_functions.sql`](../../db/reserva_functions.sql)
-- Roteiro de testes e validação de atomicidade: [`db/test_reserva_functions.sql`](../../db/test_reserva_functions.sql)
+- Roteiro de testes e validação de atomicidade: [`tests/test_reserva_functions.sql`](../../tests/test_reserva_functions.sql)
 - Schema principal e constraint de conflito (`ex_reserva_sem_conflito`): [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
 - Trigger de auditoria em `log_reserva`: [`db/log_reserva_trigger.sql`](../../db/log_reserva_trigger.sql) e [`docs/triggers/log_reserva_trigger.md`](../triggers/log_reserva_trigger.md)
 
@@ -144,7 +144,7 @@ flowchart TD
    - `criar_reserva(...)` dispara `trg_auditar_reserva` (`AFTER INSERT`), gravando em `log_reserva` `operacao = 'INSERT'`, `status_anterior = NULL`, `status_novo = 'ATIVA'` e `dados_snapshot ->> 'evento' = 'CRIACAO'`.
    - `cancelar_reserva(...)` dispara `trg_auditar_reserva` (`AFTER UPDATE`), gravando em `log_reserva` `operacao = 'UPDATE'`, `status_anterior = 'ATIVA'`, `status_novo = 'CANCELADA'` e `dados_snapshot ->> 'evento' = 'CANCELAMENTO'`.
    - Em qualquer falha de validação, regra de negócio ou conflito `23P01`, **nenhum registro é inserido em `log_reserva`**.
-2. **Regras de negócio (#3):**
+2. **Regras de negócio (#5):**
    - Caso as triggers de [`regras_negocio_reserva_triggers.sql`](../../db/regras_negocio_reserva_triggers.sql) estejam instaladas, elas executam no `BEFORE INSERT`/`BEFORE UPDATE` disparado pelas funções, preservando a checagem de duração máxima (`tipo_sala.duracao_maxima_horas`) e limite de 3 reservas ativas futuras por usuário — e ignorando cancelamentos (`NEW.status <> 'ATIVA'`).
 
 ---
@@ -222,7 +222,7 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
 
 ## 7. Roteiro de Testes e Execução via Docker
 
-O arquivo [`db/test_reserva_functions.sql`](../../db/test_reserva_functions.sql) executa tudo dentro de uma transação isolada com `ROLLBACK` ao final (sem sujar o banco):
+O arquivo [`tests/test_reserva_functions.sql`](../../tests/test_reserva_functions.sql) executa tudo dentro de uma transação isolada com `ROLLBACK` ao final (sem sujar o banco):
 
 1. **Criação com sucesso:** valida a assinatura de 6 parâmetros e a sobrecarga `TSTZRANGE` (5 parâmetros) em horários adjacentes `[14:00, 16:00)` e `[16:00, 18:00)`, conferindo o evento `'CRIACAO'` em `log_reserva`.
 2. **Conflito via constraint:** tenta sobrepor `[15:00, 17:00)` e confirma `SQLSTATE = '23P01'`, `CONSTRAINT_NAME = 'ex_reserva_sem_conflito'` e zero registros parciais.
@@ -230,7 +230,7 @@ O arquivo [`db/test_reserva_functions.sql`](../../db/test_reserva_functions.sql)
 4. **Cancelamento, erros e auditoria:** testa bloqueio de usuário não titular (`42501`), cancelamento válido pelo titular com conferência de `'CANCELAMENTO'` em `log_reserva`, erros para reserva já cancelada (`55000`), inexistente (`P0002`), ID inválido (`22023`) e concluída (`55000`), reocupação do horário após cancelamento e cancelamento por `'ADMIN'`.
 5. **Atomicidade composta sem persistência parcial:** executa um passo válido seguido de uma falha na mesma subtransação e valida que tanto a 1ª reserva quanto seu registro em `log_reserva` foram revertidos integralmente.
 
-### Como executar via Docker (PowerShell)
+### Como executar via Docker (Windows `cmd /c` — preserva UTF-8)
 
 ```powershell
 # 1. Subir o PostgreSQL (caso ainda não esteja rodando)
@@ -238,14 +238,14 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d
 
 # 2. Garantir schema base e trigger de auditoria aplicados
-Get-Content db/curupira_schema.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
-Get-Content db/log_reserva_trigger.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\curupira_schema.sql"
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\log_reserva_trigger.sql"
 
 # 3. Instalar as funções `criar_reserva` e `cancelar_reserva`
-Get-Content db/reserva_functions.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db\reserva_functions.sql"
 
 # 4. Executar o roteiro de testes
-Get-Content db/test_reserva_functions.sql -Raw | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+cmd /c "docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests\test_reserva_functions.sql"
 ```
 
 > **Atenção na ordem com `db/role_app_reservas.sql`:** este script define `criar_reserva` e `cancelar_reserva` com `SECURITY INVOKER` (padrão). O endurecimento com `SECURITY DEFINER`, `SET search_path` e `GRANT EXECUTE` para `app_reservas` é aplicado por `db/role_app_reservas.sql`. Sempre que `db/reserva_functions.sql` for reaplicado (`CREATE OR REPLACE FUNCTION`), reexecute `db/role_app_reservas.sql` em seguida para restaurar as permissões da role da aplicação.

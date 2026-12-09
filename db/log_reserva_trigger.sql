@@ -5,7 +5,7 @@
 -- Ordem recomendada de execução:
 --   1. db/curupira_schema.sql      (cria tipos, tabelas e constraints)
 --   2. db/log_reserva_trigger.sql  (garante log_reserva e instala a trigger)
---   3. db/test_log_reserva_trigger.sql (executa testes de INSERT/UPDATE/cancelamento)
+--   3. tests/test_log_reserva_trigger.sql (executa testes de INSERT/UPDATE/cancelamento)
 -- ============================================================================
 
 -- 1. Tipos enumerados necessários (idempotente caso curupira_schema.sql já tenha rodado)

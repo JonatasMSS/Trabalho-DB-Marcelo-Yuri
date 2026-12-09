@@ -6,7 +6,7 @@
 --   2. Trigger criada via `db/log_reserva_trigger.sql`
 --
 -- Execução via Docker (PowerShell / Bash):
---   docker compose exec -T db psql -U postgres -d trabalho_db < db/test_log_reserva_trigger.sql
+--   docker compose exec -T db psql -U postgres -d trabalho_db < tests/test_log_reserva_trigger.sql
 --
 -- O roteiro roda dentro de uma transação com ROLLBACK ao final para não
 -- sujar o banco com registros fictícios. Para inspecionar os dados depois,

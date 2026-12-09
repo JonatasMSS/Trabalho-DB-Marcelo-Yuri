@@ -15,13 +15,14 @@ A aplicação (`python -m app`) oferece **interface CLI** e **interface web HTML
 
 | Operação | Subcomando | Objeto SQL utilizado | Tipo de acesso |
 | :--- | :--- | :--- | :--- |
-| **Agenda de sala/dia** | `agenda` | `SELECT ... FROM v_agenda_dia WHERE ...` | Leitura em view |
+| **Agenda de sala/dia** | `agenda` | `SELECT ... FROM v_agenda_dia WHERE ... AND periodo && tstzrange(...)` | Leitura em view (usando índice GiST) |
 | **Criar reserva** | `criar` | `SELECT ... FROM criar_reserva(...)` | Chamada de function |
 | **Cancelar reserva** | `cancelar` | `SELECT ... FROM cancelar_reserva(...)` | Chamada de function |
-| **Ocupação por sala/mês** | `ocupacao` | `SELECT * FROM taxa_ocupacao(%s::int, %s::date)` | Chamada de function |
+| **Relatório de ocupação por sala/mês** | `ocupacao` | `SELECT ... FROM mv_ocupacao_mensal WHERE ...` (ou `taxa_ocupacao(%s::int, %s::date)`) | Leitura em materialized view (ou function em tempo real) |
 
 ### Decisões implementadas (Issue #12)
 - **SQL explícito parametrizado, sem ORM:** todas as consultas usam `psycopg` (versão `3.2.3`) com placeholders `%s` e casts explícitos (`::int`, `::date`, `::timestamptz`, `::text`), sem `SQLAlchemy` ou qualquer ORM.
+- **Uso do índice GiST na agenda:** a consulta `agenda` filtra `v_agenda_dia` por sobreposição de janela diária local (`periodo && tstzrange((%s::date::timestamp AT TIME ZONE 'America/Sao_Paulo'), ((%s::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'), '[)')`), aproveitando `idx_reserva_sala_periodo_validas_gist` (Issue #13) e cobrindo reservas que cruzem a meia-noite.
 - **Role de menor privilégio (`app_reservas`):** a conexão usa `APP_DATABASE_URL` (prioritária) ou `DATABASE_URL` apontando para a role `app_reservas` (Issue #11), exibindo um aviso em `stderr` caso conecte com outra role.
 - **`autocommit=True` + `with conn.transaction():` explícito:** evita que a checagem inicial de `current_user` abra uma transação externa implícita e garante `COMMIT` real nas chamadas de `criar_reserva` e `cancelar_reserva` (e `ROLLBACK` automático em caso de falha).
 - **Zero validação de regra de negócio na aplicação:** conflito de horário (`23P01`), capacidade da sala (`23514`), duração máxima e limite de 3 reservas ativas futuras (`P0001`), usuário/sala inativos ou inexistentes (`23503`) e estados de cancelamento (`P0002`, `55000`, `42501`) são validados exclusivamente pelo PostgreSQL e repassados ao usuário com `SQLSTATE`, mensagem primária, `Constraint`, `Detalhe` e `Dica`.
@@ -64,6 +65,8 @@ Supondo o banco preparado com o schema, triggers, functions (#6), views (#7), `t
 - Usuário `id = 1` (`Lucas Almeida`, `ALUNO`)
 - Sala `id = 1` (`codigo = 'A-101'`, `Sala de Aula A-101`, `Bloco A`, capacidade `40`)
 - *(Observação: no `db/seed.sql`, `LAB-101` corresponde a `sala_id = 9` — `Laboratório de Banco de Dados`, `Bloco C`, capacidade `30`.)*
+
+> *(Nota: os valores de `id` e `taxa_ocupacao` nos blocos abaixo são ilustrativos e variam conforme o estado atual do banco; sobre o `db/seed.sql` completo, `id` será `> 12065` e `taxa_ocupacao(1, '2026-12-01')` refletirá as reservas populadas do mês sobre `324.00h` disponíveis.)*
 
 ### 3.1. Criar reserva (`criar`)
 
@@ -121,11 +124,18 @@ Saída esperada:
   status: ATIVA
 ```
 
-### 3.3. Consultar ocupação por sala/mês (`ocupacao`)
+### 3.3. Exibir relatório de ocupação por sala/mês (`ocupacao`)
 
-Aceita `--mes YYYY-MM` (convertido ao 1º dia do mês) ou `--mes YYYY-MM-DD`:
+Aceita `--mes YYYY-MM` (convertido ao 1º dia do mês) ou `--mes YYYY-MM-DD`, consultando diretamente a materialized view `mv_ocupacao_mensal` (padrão quando `--sala-id` é omitido ou com `--fonte mv`) ou a function em tempo real `taxa_ocupacao(...)` (com `--sala-id` e `--fonte function`):
 
 ```powershell
+# Relatório mensal completo de todas as salas via materialized view (mv_ocupacao_mensal)
+python -m app ocupacao --mes 2026-11
+
+# Relatório da MV filtrado por uma sala específica
+python -m app ocupacao --mes 2026-11 --sala-id 1 --fonte mv
+
+# Taxa em tempo real via function taxa_ocupacao(sala_id, mes)
 python -m app ocupacao --sala-id 1 --mes 2026-12
 ```
 
@@ -159,7 +169,8 @@ Depois acesse `http://127.0.0.1:8000` no navegador. A página [`app/index.html`]
 - `GET /api/status`: exibe a role ativa no PostgreSQL (`app_reservas`).
 - `GET /api/agenda?sala_id=...&data=YYYY-MM-DD` (ou `sala_codigo=...`).
 - `POST /api/reservas` e `POST /api/reservas/cancelar`.
-- `GET /api/ocupacao?sala_id=...&mes=YYYY-MM`.
+- `GET /api/relatorio-ocupacao?mes=YYYY-MM` (ou `&sala_id=...`): consulta o relatório mensal diretamente na materialized view `mv_ocupacao_mensal` (padrão na interface web).
+- `GET /api/ocupacao?sala_id=...&mes=YYYY-MM`: consulta a taxa em tempo real via function `taxa_ocupacao(sala_id, mes)`.
 
 ---
 
@@ -188,11 +199,11 @@ Qualquer violação de regra é tratada no SGBD e exibida diretamente pela CLI c
 
 ## 5. Como Executar os Testes
 
-- **Testes unitários** (não exigem banco ativo; os testes de integração são ignorados quando `TEST_APP_DATABASE_URL` não está definida):
+- **Testes unitários offline** (não exigem banco ativo; os testes de integração em `tests/test_cli_reservas.py` são ignorados quando `TEST_APP_DATABASE_URL` não está definida):
   ```powershell
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+  .\.venv\Scripts\python.exe -m unittest tests/test_cli_reservas.py -v
   ```
-- **Suíte completa com integração real via `app_reservas`** (com schema, views, functions, `taxa_ocupacao`, role `app_reservas` e dados de exemplo aplicados):
+- **Suíte completa com PostgreSQL ativo** (`tests/test_cli_reservas.py` com integração real via `app_reservas` + `tests/test_concorrencia_reservas.py` em duas sessões simultâneas):
   ```powershell
   $env:TEST_APP_DATABASE_URL = "postgresql://app_reservas:app_reservas_dev@localhost:5432/trabalho_db"
   $env:TEST_USUARIO_ID = "1"

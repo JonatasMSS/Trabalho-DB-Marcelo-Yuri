@@ -8,10 +8,10 @@
 --   3. (Opcional, recomendado para a Parte 1) `db/seed.sql` aplicado
 --
 -- Execução via Docker (PowerShell):
---   Get-Content db/test_taxa_ocupacao.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
+--   Get-Content tests/test_taxa_ocupacao.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db
 --
 -- Execução via Docker (Bash):
---   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < db/test_taxa_ocupacao.sql
+--   docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d trabalho_db < tests/test_taxa_ocupacao.sql
 --
 -- A Parte 1 valida os dados reais já persistidos no banco (somente leitura +
 -- refresh administrativo). A Parte 2 executa todos os casos-limite dentro de

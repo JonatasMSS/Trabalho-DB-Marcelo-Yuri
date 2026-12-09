@@ -10,7 +10,7 @@ import unittest
 import urllib.error
 import urllib.request
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Iterator
@@ -123,12 +123,15 @@ class TestDbHelpers(unittest.TestCase):
 
     def test_queries_explicitas_usam_placeholders_parametrizados(self) -> None:
         self.assertIn("FROM v_agenda_dia", db._AGENDA_BASE_SQL)
-        self.assertIn("%s", db._AGENDA_BASE_SQL)
+        self.assertIn("periodo && tstzrange(", db._AGENDA_BASE_SQL)
+        self.assertEqual(db._AGENDA_BASE_SQL.count("%s"), 3)
         self.assertIn("FROM criar_reserva(", db._CRIAR_RESERVA_SQL)
         self.assertEqual(db._CRIAR_RESERVA_SQL.count("%s"), 6)
         self.assertIn("FROM cancelar_reserva(", db._CANCELAR_RESERVA_SQL)
         self.assertEqual(db._CANCELAR_RESERVA_SQL.count("%s"), 2)
         self.assertIn("FROM taxa_ocupacao(%s::int, %s::date)", db._TAXA_OCUPACAO_SQL)
+        self.assertIn("FROM mv_ocupacao_mensal", db._RELATORIO_OCUPACAO_MV_BASE_SQL)
+        self.assertIn("%s::date", db._RELATORIO_OCUPACAO_MV_BASE_SQL)
 
 
 class TestCliSemValidacaoLocal(unittest.TestCase):
@@ -214,7 +217,7 @@ class TestCliSemValidacaoLocal(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out_cancelar.getvalue())["status"], "CANCELADA")
 
-        # ocupacao
+        # ocupacao (function)
         fake_conn.execute.return_value.fetchall.return_value = [
             {"taxa_ocupacao": Decimal("12.50")}
         ]
@@ -223,6 +226,19 @@ class TestCliSemValidacaoLocal(unittest.TestCase):
             code = executar_cli(["--json", "ocupacao", "--sala-id", "1", "--mes", "2026-12"])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out_ocupacao.getvalue())[0]["taxa_ocupacao"], 12.5)
+
+        # ocupacao (materialized view — relatório mensal completo sem --sala-id)
+        fake_conn.execute.return_value.fetchall.return_value = [
+            {"sala_codigo": "LAB-101", "taxa_ocupacao_pct": Decimal("30.00")}
+        ]
+        out_mv = io.StringIO()
+        with patch("app.cli.conectar_banco", fake_conectar), redirect_stdout(out_mv):
+            code = executar_cli(["--json", "ocupacao", "--mes", "2026-11"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out_mv.getvalue())[0]["taxa_ocupacao_pct"], 30.0)
+
+
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _requisicao_json(
@@ -239,7 +255,7 @@ def _requisicao_json(
         method=method,
     )
     try:
-        with urllib.request.urlopen(req) as resp:
+        with _LOCAL_OPENER.open(req) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         return err.code, json.loads(err.read().decode("utf-8"))
@@ -262,7 +278,7 @@ class TestWebInterface(unittest.TestCase):
 
     def test_get_root_retorna_html_e_post_repassa_erro_409(self) -> None:
         with self._servidor_web() as base_url:
-            with urllib.request.urlopen(f"{base_url}/") as resp:
+            with _LOCAL_OPENER.open(f"{base_url}/") as resp:
                 self.assertEqual(resp.status, 200)
                 self.assertIn("text/html", resp.headers.get("Content-Type", ""))
                 html = resp.read().decode("utf-8")
@@ -355,6 +371,17 @@ class TestWebInterface(unittest.TestCase):
                 self.assertEqual(payload, [{"taxa_ocupacao": 5.25}])
 
             status, _ = _requisicao_json(f"{base_url}/api/ocupacao?sala_id=1")
+            self.assertEqual(status, 400)
+
+            with patch("app.web.conectar_banco", fake_conectar), patch(
+                "app.web.consultar_relatorio_ocupacao_mensal",
+                return_value=[{"sala_codigo": "LAB-101", "taxa_ocupacao_pct": Decimal("30.00")}],
+            ):
+                status, payload = _requisicao_json(f"{base_url}/api/relatorio-ocupacao?mes=2026-11")
+                self.assertEqual(status, 200)
+                self.assertEqual(payload, [{"sala_codigo": "LAB-101", "taxa_ocupacao_pct": 30.0}])
+
+            status, _ = _requisicao_json(f"{base_url}/api/relatorio-ocupacao")
             self.assertEqual(status, 400)
 
     def test_post_payloads_invalidos_nao_abrem_banco_e_preservam_none(self) -> None:
@@ -478,6 +505,9 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
         return code, stdout.getvalue(), stderr.getvalue()
 
     def test_quatro_operacoes_e_repasso_de_erros_reais(self) -> None:
+        data_teste = (date.today() + timedelta(days=45)).isoformat()
+        mes_teste = data_teste[:7]
+
         # 1. Criar reserva com sucesso como app_reservas
         code, out, err = self._run_cli(
             [
@@ -487,9 +517,9 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                 "--sala-id",
                 str(self.sala_id),
                 "--inicio",
-                "2026-12-22 14:00-03",
+                f"{data_teste} 14:00-03",
                 "--fim",
-                "2026-12-22 16:00-03",
+                f"{data_teste} 16:00-03",
                 "--participantes",
                 "10",
                 "--finalidade",
@@ -512,9 +542,9 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                 "--sala-id",
                 str(self.sala_id),
                 "--inicio",
-                "2026-12-22 15:00-03",
+                f"{data_teste} 15:00-03",
                 "--fim",
-                "2026-12-22 17:00-03",
+                f"{data_teste} 17:00-03",
                 "--participantes",
                 "5",
                 "--finalidade",
@@ -534,9 +564,9 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                 "--sala-id",
                 str(self.sala_id),
                 "--inicio",
-                "2026-12-22 18:00-03",
+                f"{data_teste} 18:00-03",
                 "--fim",
-                "2026-12-22 19:00-03",
+                f"{data_teste} 19:00-03",
                 "--participantes",
                 "9999",
                 "--finalidade",
@@ -548,7 +578,7 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
 
         # 4. Consultar agenda de sala/dia via v_agenda_dia (por sala_codigo e sala_id)
         code, out, err = self._run_cli(
-            ["agenda", "--sala-codigo", self.sala_codigo, "--data", "2026-12-22"]
+            ["agenda", "--sala-codigo", self.sala_codigo, "--data", data_teste]
         )
         self.assertEqual(code, 0, msg=err)
         agenda = json.loads(out)
@@ -556,7 +586,7 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
 
         # 5. Consultar ocupacao mensal via taxa_ocupacao
         code, out, err = self._run_cli(
-            ["ocupacao", "--sala-id", str(self.sala_id), "--mes", "2026-12"]
+            ["ocupacao", "--sala-id", str(self.sala_id), "--mes", mes_teste]
         )
         self.assertEqual(code, 0, msg=err)
         ocupacao = json.loads(out)
@@ -579,20 +609,22 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
 
         # 8. Agenda nao deve mais listar a reserva cancelada
         code, out, err = self._run_cli(
-            ["agenda", "--sala-id", str(self.sala_id), "--data", "2026-12-22"]
+            ["agenda", "--sala-id", str(self.sala_id), "--data", data_teste]
         )
         self.assertEqual(code, 0, msg=err)
         agenda_pos = json.loads(out)
         self.assertFalse(any(item["reserva_id"] == reserva_id for item in agenda_pos))
 
     def test_interface_web_quatro_operacoes_e_erro_409_reais(self) -> None:
+        data_teste = (date.today() + timedelta(days=47)).isoformat()
+        mes_teste = data_teste[:7]
         servidor = criar_servidor_http(host="127.0.0.1", port=0, dsn=self.dsn)
         thread = threading.Thread(target=servidor.serve_forever, daemon=True)
         thread.start()
         base_url = f"http://127.0.0.1:{servidor.server_address[1]}"
 
         try:
-            with urllib.request.urlopen(f"{base_url}/api/status") as resp:
+            with _LOCAL_OPENER.open(f"{base_url}/api/status") as resp:
                 status_data = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(status_data["role"], "app_reservas")
 
@@ -603,8 +635,8 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                     {
                         "usuario_id": self.usuario_id,
                         "sala_id": self.sala_id,
-                        "inicio": "2026-12-24 09:00-03",
-                        "fim": "2026-12-24 11:00-03",
+                        "inicio": f"{data_teste} 09:00-03",
+                        "fim": f"{data_teste} 11:00-03",
                         "qtd_participantes": 8,
                         "finalidade": "Teste Web Real",
                     }
@@ -612,7 +644,7 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req_criar) as resp:
+            with _LOCAL_OPENER.open(req_criar) as resp:
                 self.assertEqual(resp.status, 201)
                 criada = json.loads(resp.read().decode("utf-8"))
                 reserva_id = int(criada["id"])
@@ -625,8 +657,8 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                 body={
                     "usuario_id": self.usuario_conflito_id,
                     "sala_id": self.sala_id,
-                    "inicio": "2026-12-24 10:00-03",
-                    "fim": "2026-12-24 12:00-03",
+                    "inicio": f"{data_teste} 10:00-03",
+                    "fim": f"{data_teste} 12:00-03",
                     "qtd_participantes": 4,
                     "finalidade": "Conflito Web",
                 },
@@ -634,18 +666,26 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
             self.assertEqual(status, 409, msg=payload)
 
             # Agenda via GET
-            with urllib.request.urlopen(
-                f"{base_url}/api/agenda?sala_id={self.sala_id}&data=2026-12-24"
+            with _LOCAL_OPENER.open(
+                f"{base_url}/api/agenda?sala_id={self.sala_id}&data={data_teste}"
             ) as resp:
                 agenda = json.loads(resp.read().decode("utf-8"))
                 self.assertTrue(any(r["reserva_id"] == reserva_id for r in agenda))
 
-            # Ocupacao via GET
-            with urllib.request.urlopen(
-                f"{base_url}/api/ocupacao?sala_id={self.sala_id}&mes=2026-12"
+            # Ocupacao via GET (function) e Relatorio via GET (materialized view mv_ocupacao_mensal)
+            with _LOCAL_OPENER.open(
+                f"{base_url}/api/ocupacao?sala_id={self.sala_id}&mes={mes_teste}"
             ) as resp:
                 ocupacao = json.loads(resp.read().decode("utf-8"))
                 self.assertGreaterEqual(len(ocupacao), 1)
+
+            mes_seed = date.today().strftime("%Y-%m")
+            with _LOCAL_OPENER.open(
+                f"{base_url}/api/relatorio-ocupacao?mes={mes_seed}"
+            ) as resp:
+                relatorio_mv = json.loads(resp.read().decode("utf-8"))
+                self.assertGreaterEqual(len(relatorio_mv), 1)
+                self.assertIn("taxa_ocupacao_pct", relatorio_mv[0])
 
             # Cancelar via POST
             req_cancelar = urllib.request.Request(
@@ -654,7 +694,7 @@ class TestCliIntegracaoPostgres(unittest.TestCase):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req_cancelar) as resp:
+            with _LOCAL_OPENER.open(req_cancelar) as resp:
                 cancelada = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(cancelada["status"], "CANCELADA")
         finally:

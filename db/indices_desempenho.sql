@@ -19,7 +19,7 @@
 --   5. db/views_reserva.sql
 --   6. db/seed.sql
 --   7. db/indices_desempenho.sql
---   8. db/test_indices_desempenho.sql
+--   8. tests/test_indices_desempenho.sql
 --
 -- Execução via Docker:
 --   PowerShell:

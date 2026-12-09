@@ -2,7 +2,7 @@
 
 **Arquivos relacionados:**
 - Schema principal e constraints: [`db/curupira_schema.sql`](../../db/curupira_schema.sql)
-- Roteiro de testes automatizados: [`db/test_reserva_conflito.sql`](../../db/test_reserva_conflito.sql)
+- Roteiro de testes automatizados: [`tests/test_reserva_conflito.sql`](../../tests/test_reserva_conflito.sql)
 
 ---
 
@@ -40,13 +40,15 @@ CONSTRAINT ck_reserva_periodo_valido
         NOT isempty(periodo)
         AND NOT lower_inf(periodo)
         AND NOT upper_inf(periodo)
+        AND isfinite(lower(periodo))
+        AND isfinite(upper(periodo))
         AND lower_inc(periodo)
         AND NOT upper_inc(periodo)
         AND lower(periodo) < upper(periodo)
     )
 ```
 * **`NOT isempty(periodo)` e `lower(periodo) < upper(periodo)`:** impede intervalos vazios ou com duração nula/invertida.
-* **`NOT lower_inf(periodo)` e `NOT upper_inf(periodo)`:** impede limites abertos (`NULL` ou `±infinity`), que de outra forma passariam no `CHECK` porque comparações com `NULL` retornam `UNKNOWN`.
+* **`NOT lower_inf(periodo)`, `NOT upper_inf(periodo)`, `isfinite(lower(periodo))` e `isfinite(upper(periodo))`:** impede limites abertos (`NULL`) e timestamps literais `±infinity`, que de outra forma passariam no `CHECK` porque comparações com `NULL` retornam `UNKNOWN` e `lower_inf` só detecta limites abertos do range.
 * **`lower_inc(periodo) AND NOT upper_inc(periodo)`:** padroniza o intervalo como semiaberto **`[início, fim)`**. Como `tstzrange` é um tipo contínuo (sem normalização automática de bordas), exigir `[)` garante que horários adjacentes (`[14:00, 16:00)` e `[16:00, 18:00)`) nunca compartilhem o instante de fronteira (`16:00`).
 
 ---
@@ -69,14 +71,14 @@ CONSTRAINT ck_reserva_periodo_valido
 
 ## 4. Como Executar os Testes
 
-O roteiro [`db/test_reserva_conflito.sql`](../../db/test_reserva_conflito.sql) roda em uma transação com `ROLLBACK` ao final (não altera os dados do banco).
+O roteiro [`tests/test_reserva_conflito.sql`](../../tests/test_reserva_conflito.sql) roda em uma transação com `ROLLBACK` ao final (não altera os dados do banco).
 
-**PowerShell:**
+**Windows (`cmd /c` no PowerShell ou Prompt — preserva UTF-8):**
 ```powershell
-Get-Content db/test_reserva_conflito.sql -Raw -Encoding UTF8 | docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1
+cmd /c "docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1 < tests\test_reserva_conflito.sql"
 ```
 
 **Bash:**
 ```bash
-docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1 < db/test_reserva_conflito.sql
+docker compose exec -T db psql -U postgres -d trabalho_db -v ON_ERROR_STOP=1 < tests/test_reserva_conflito.sql
 ```

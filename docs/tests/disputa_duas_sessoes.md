@@ -69,7 +69,7 @@ sequenceDiagram
 
 ## 3. Roteiro Reproduzível Manual (Dois Terminais `psql`)
 
-Suba o banco e garanta que existam um usuário (`id = 1`) e uma sala (`id = 1`, `ativa = TRUE`). Em seguida, abra **dois terminais distintos** conectados ao mesmo banco:
+Suba o banco e garanta que existam dois usuários ativos (`id = 1` e `id = 2`) e uma sala (`id = 1`, `ativa = TRUE`). Em seguida, abra **dois terminais distintos** conectados ao mesmo banco:
 
 ### Terminal 1 (Sessão A)
 ```sql
@@ -80,19 +80,19 @@ BEGIN;
 INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
 VALUES (1, 1, tstzrange('2026-12-29 14:00-03', '2026-12-29 16:00-03', '[)'), 10, 'Sessao A');
 
--- Opção 2: pelo fluxo da aplicação (quando Issue #6 estiver aplicada)
+-- Opção 2: pelo fluxo da aplicação (`db/reserva_functions.sql`)
 -- SELECT * FROM criar_reserva(1, 1, '2026-12-29 14:00-03', '2026-12-29 16:00-03', 10, 'Sessao A');
 
 -- NÃO dê COMMIT ainda! Execute primeiro o Terminal 2 para observar o bloqueio.
 ```
 
-### Terminal 2 (Sessão B — executar enquanto o Terminal 1 ainda está em aberto)
+### Terminal 2 (Sessão B — outro usuário, executar enquanto o Terminal 1 ainda está em aberto)
 ```sql
 SELECT pg_backend_pid();
 BEGIN;
 
 INSERT INTO reserva (usuario_id, sala_id, periodo, qtd_participantes, finalidade)
-VALUES (1, 1, tstzrange('2026-12-29 15:00-03', '2026-12-29 17:00-03', '[)'), 8, 'Sessao B');
+VALUES (2, 1, tstzrange('2026-12-29 15:00-03', '2026-12-29 17:00-03', '[)'), 8, 'Sessao B');
 -- O Terminal 2 ficará TRAVADO aguardando o desfecho da Sessão A.
 ```
 
